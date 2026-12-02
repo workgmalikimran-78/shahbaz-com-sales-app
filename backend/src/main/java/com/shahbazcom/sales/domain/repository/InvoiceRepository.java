@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-public interface InvoiceRepository extends InvoiceRepositoryCustom {
+public interface InvoiceRepository {
 
     Invoice save(Invoice invoice);
 

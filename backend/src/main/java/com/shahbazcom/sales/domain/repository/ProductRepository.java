@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-public interface ProductRepository extends ProductRepositoryCustom {
+public interface ProductRepository {
 
     Product save(Product product);
 

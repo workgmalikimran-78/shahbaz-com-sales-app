@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-public interface SaleRepository extends SaleRepositoryCustom {
+public interface SaleRepository {
 
     Sale save(Sale sale);
 

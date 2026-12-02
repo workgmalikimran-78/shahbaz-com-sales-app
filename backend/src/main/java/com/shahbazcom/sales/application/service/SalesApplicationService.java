@@ -28,6 +28,7 @@ import com.shahbazcom.sales.domain.repository.InvoiceRepository;
 import com.shahbazcom.sales.domain.repository.OutboxEventRepository;
 import com.shahbazcom.sales.domain.repository.ProductRepository;
 import com.shahbazcom.sales.domain.repository.SaleRepository;
+import com.shahbazcom.sales.domain.repository.SaleRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.SaleSearchCriteria;
 import com.shahbazcom.sales.domain.repository.SalesSummary;
 import com.shahbazcom.sales.domain.repository.StockMovementRepository;
@@ -57,6 +58,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SalesApplicationService {
 
     private final SaleRepository saleRepository;
+    private final SaleRepositoryCustom saleSearchRepository;
     private final InvoiceRepository invoiceRepository;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
@@ -73,6 +75,7 @@ public class SalesApplicationService {
 
     public SalesApplicationService(
             SaleRepository saleRepository,
+            SaleRepositoryCustom saleSearchRepository,
             InvoiceRepository invoiceRepository,
             CustomerRepository customerRepository,
             UserRepository userRepository,
@@ -87,6 +90,7 @@ public class SalesApplicationService {
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher) {
         this.saleRepository = saleRepository;
+        this.saleSearchRepository = saleSearchRepository;
         this.invoiceRepository = invoiceRepository;
         this.customerRepository = customerRepository;
         this.userRepository = userRepository;
@@ -191,11 +195,11 @@ public class SalesApplicationService {
         if (noFilters) {
             return saleRepository.findAll(pageable);
         }
-        return saleRepository.search(new SaleSearchCriteria(salesmanId, status, from, to, saleNumberPrefix), pageable);
+        return saleSearchRepository.search(new SaleSearchCriteria(salesmanId, status, from, to, saleNumberPrefix), pageable);
     }
 
     public SalesSummary summary(UUID salesmanId, Instant from, Instant to) {
-        return saleRepository.summarize(salesmanId, from, to);
+        return saleSearchRepository.summarize(salesmanId, from, to);
     }
 
     @Transactional

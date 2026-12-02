@@ -12,6 +12,7 @@ import com.shahbazcom.sales.domain.model.Customer;
 import com.shahbazcom.sales.domain.model.Invoice;
 import com.shahbazcom.sales.domain.repository.CompanySettingsRepository;
 import com.shahbazcom.sales.domain.repository.InvoiceRepository;
+import com.shahbazcom.sales.domain.repository.InvoiceRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.PrintLogRepository;
 import com.shahbazcom.sales.domain.service.DeliveryResult;
 import com.shahbazcom.sales.domain.service.EmailSender;
@@ -34,6 +35,7 @@ import org.springframework.data.domain.AuditorAware;
 class InvoiceApplicationServiceTest {
 
     @Mock private InvoiceRepository invoiceRepository;
+    @Mock private InvoiceRepositoryCustom invoiceSearchRepository;
     @Mock private CompanySettingsRepository companySettingsRepository;
     @Mock private PrintLogRepository printLogRepository;
     @Mock private InvoicePdfGenerator pdfGenerator;
@@ -48,6 +50,7 @@ class InvoiceApplicationServiceTest {
     void setUp() {
         service = new InvoiceApplicationService(
                 invoiceRepository,
+                invoiceSearchRepository,
                 companySettingsRepository,
                 printLogRepository,
                 pdfGenerator,

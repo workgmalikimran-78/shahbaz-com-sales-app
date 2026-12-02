@@ -7,6 +7,7 @@ import com.shahbazcom.sales.domain.model.ProductCategory;
 import com.shahbazcom.sales.domain.model.enums.ProductStatus;
 import com.shahbazcom.sales.domain.repository.ProductCategoryRepository;
 import com.shahbazcom.sales.domain.repository.ProductRepository;
+import com.shahbazcom.sales.domain.repository.ProductRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.ProductSearchCriteria;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -19,11 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProductApplicationService {
 
     private final ProductRepository productRepository;
+    private final ProductRepositoryCustom productSearchRepository;
     private final ProductCategoryRepository productCategoryRepository;
 
     public ProductApplicationService(
-            ProductRepository productRepository, ProductCategoryRepository productCategoryRepository) {
+            ProductRepository productRepository,
+            ProductRepositoryCustom productSearchRepository,
+            ProductCategoryRepository productCategoryRepository) {
         this.productRepository = productRepository;
+        this.productSearchRepository = productSearchRepository;
         this.productCategoryRepository = productCategoryRepository;
     }
 
@@ -81,7 +86,7 @@ public class ProductApplicationService {
         if (noFilters && plainSort) {
             return productRepository.findAll(pageable);
         }
-        return productRepository.search(new ProductSearchCriteria(search, categoryId, inStockOnly), pageable);
+        return productSearchRepository.search(new ProductSearchCriteria(search, categoryId, inStockOnly), pageable);
     }
 
     @Transactional

@@ -11,6 +11,7 @@ import com.shahbazcom.sales.domain.model.User;
 import com.shahbazcom.sales.domain.model.enums.CustomerStatus;
 import com.shahbazcom.sales.domain.repository.CustomerLedgerRepository;
 import com.shahbazcom.sales.domain.repository.CustomerRepository;
+import com.shahbazcom.sales.domain.repository.CustomerRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.UserRepository;
 import com.shahbazcom.sales.domain.service.CustomerCodeGenerator;
 import java.math.BigDecimal;
@@ -26,6 +27,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class CustomerApplicationServiceTest {
 
     @Mock private CustomerRepository customerRepository;
+    @Mock private CustomerRepositoryCustom customerSearchRepository;
     @Mock private UserRepository userRepository;
     @Mock private CustomerCodeGenerator customerCodeGenerator;
     @Mock private CustomerLedgerRepository customerLedgerRepository;
@@ -35,7 +37,7 @@ class CustomerApplicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new CustomerApplicationService(
-                customerRepository, userRepository, customerCodeGenerator, customerLedgerRepository);
+                customerRepository, customerSearchRepository, userRepository, customerCodeGenerator, customerLedgerRepository);
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.shahbazcom.sales.domain.model.ProductCategory;
 import com.shahbazcom.sales.domain.model.enums.ProductStatus;
 import com.shahbazcom.sales.domain.repository.ProductCategoryRepository;
 import com.shahbazcom.sales.domain.repository.ProductRepository;
+import com.shahbazcom.sales.domain.repository.ProductRepositoryCustom;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,13 +26,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ProductApplicationServiceTest {
 
     @Mock private ProductRepository productRepository;
+    @Mock private ProductRepositoryCustom productSearchRepository;
     @Mock private ProductCategoryRepository productCategoryRepository;
 
     private ProductApplicationService service;
 
     @BeforeEach
     void setUp() {
-        service = new ProductApplicationService(productRepository, productCategoryRepository);
+        service = new ProductApplicationService(productRepository, productSearchRepository, productCategoryRepository);
     }
 
     @Test

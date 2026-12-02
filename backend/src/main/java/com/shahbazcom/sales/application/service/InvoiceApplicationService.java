@@ -8,6 +8,7 @@ import com.shahbazcom.sales.domain.model.enums.InvoiceStatus;
 import com.shahbazcom.sales.domain.model.enums.PrinterType;
 import com.shahbazcom.sales.domain.repository.CompanySettingsRepository;
 import com.shahbazcom.sales.domain.repository.InvoiceRepository;
+import com.shahbazcom.sales.domain.repository.InvoiceRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.InvoiceSearchCriteria;
 import com.shahbazcom.sales.domain.repository.PrintLogRepository;
 import com.shahbazcom.sales.domain.service.DeliveryResult;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 public class InvoiceApplicationService {
 
     private final InvoiceRepository invoiceRepository;
+    private final InvoiceRepositoryCustom invoiceSearchRepository;
     private final CompanySettingsRepository companySettingsRepository;
     private final PrintLogRepository printLogRepository;
     private final InvoicePdfGenerator pdfGenerator;
@@ -39,6 +41,7 @@ public class InvoiceApplicationService {
 
     public InvoiceApplicationService(
             InvoiceRepository invoiceRepository,
+            InvoiceRepositoryCustom invoiceSearchRepository,
             CompanySettingsRepository companySettingsRepository,
             PrintLogRepository printLogRepository,
             InvoicePdfGenerator pdfGenerator,
@@ -47,6 +50,7 @@ public class InvoiceApplicationService {
             WhatsAppSender whatsAppSender,
             AuditorAware<UUID> auditorAware) {
         this.invoiceRepository = invoiceRepository;
+        this.invoiceSearchRepository = invoiceSearchRepository;
         this.companySettingsRepository = companySettingsRepository;
         this.printLogRepository = printLogRepository;
         this.pdfGenerator = pdfGenerator;
@@ -79,7 +83,7 @@ public class InvoiceApplicationService {
         if (noFilters) {
             return invoiceRepository.findAll(pageable);
         }
-        return invoiceRepository.search(
+        return invoiceSearchRepository.search(
                 new InvoiceSearchCriteria(customerId, salesmanId, status, outstandingOnly, from, to, invoiceNumberPrefix),
                 pageable);
     }

@@ -20,6 +20,7 @@ import com.shahbazcom.sales.domain.repository.CustomerRepository;
 import com.shahbazcom.sales.domain.repository.InvoiceRepository;
 import com.shahbazcom.sales.domain.repository.PaymentAllocationRepository;
 import com.shahbazcom.sales.domain.repository.PaymentRepository;
+import com.shahbazcom.sales.domain.repository.PaymentRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.UserRepository;
 import com.shahbazcom.sales.domain.service.SalesNumberGenerator;
 import java.math.BigDecimal;
@@ -37,6 +38,7 @@ import org.springframework.data.domain.AuditorAware;
 class PaymentApplicationServiceTest {
 
     @Mock private PaymentRepository paymentRepository;
+    @Mock private PaymentRepositoryCustom paymentSearchRepository;
     @Mock private PaymentAllocationRepository paymentAllocationRepository;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private CustomerRepository customerRepository;
@@ -53,6 +55,7 @@ class PaymentApplicationServiceTest {
     void setUp() {
         service = new PaymentApplicationService(
                 paymentRepository,
+                paymentSearchRepository,
                 paymentAllocationRepository,
                 invoiceRepository,
                 customerRepository,

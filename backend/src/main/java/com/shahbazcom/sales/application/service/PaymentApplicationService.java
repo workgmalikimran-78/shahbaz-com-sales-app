@@ -18,6 +18,7 @@ import com.shahbazcom.sales.domain.repository.CustomerRepository;
 import com.shahbazcom.sales.domain.repository.InvoiceRepository;
 import com.shahbazcom.sales.domain.repository.PaymentAllocationRepository;
 import com.shahbazcom.sales.domain.repository.PaymentRepository;
+import com.shahbazcom.sales.domain.repository.PaymentRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.PaymentSearchCriteria;
 import com.shahbazcom.sales.domain.repository.UserRepository;
 import com.shahbazcom.sales.domain.service.SalesNumberGenerator;
@@ -42,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentApplicationService {
 
     private final PaymentRepository paymentRepository;
+    private final PaymentRepositoryCustom paymentSearchRepository;
     private final PaymentAllocationRepository paymentAllocationRepository;
     private final InvoiceRepository invoiceRepository;
     private final CustomerRepository customerRepository;
@@ -53,6 +55,7 @@ public class PaymentApplicationService {
 
     public PaymentApplicationService(
             PaymentRepository paymentRepository,
+            PaymentRepositoryCustom paymentSearchRepository,
             PaymentAllocationRepository paymentAllocationRepository,
             InvoiceRepository invoiceRepository,
             CustomerRepository customerRepository,
@@ -62,6 +65,7 @@ public class PaymentApplicationService {
             AuditorAware<UUID> auditorAware,
             ApplicationEventPublisher eventPublisher) {
         this.paymentRepository = paymentRepository;
+        this.paymentSearchRepository = paymentSearchRepository;
         this.paymentAllocationRepository = paymentAllocationRepository;
         this.invoiceRepository = invoiceRepository;
         this.customerRepository = customerRepository;
@@ -178,7 +182,7 @@ public class PaymentApplicationService {
         if (noFilters) {
             return paymentRepository.findAll(pageable);
         }
-        return paymentRepository.search(
+        return paymentSearchRepository.search(
                 new PaymentSearchCriteria(
                         customerId, paymentMethod, status, receivedByUserId, from, to, paymentNumberPrefix),
                 pageable);

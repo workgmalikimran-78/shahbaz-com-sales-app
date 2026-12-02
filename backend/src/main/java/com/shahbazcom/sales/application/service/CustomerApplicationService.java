@@ -7,6 +7,7 @@ import com.shahbazcom.sales.domain.model.User;
 import com.shahbazcom.sales.domain.model.enums.CustomerStatus;
 import com.shahbazcom.sales.domain.repository.CustomerLedgerRepository;
 import com.shahbazcom.sales.domain.repository.CustomerRepository;
+import com.shahbazcom.sales.domain.repository.CustomerRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.CustomerSearchCriteria;
 import com.shahbazcom.sales.domain.repository.UserRepository;
 import com.shahbazcom.sales.domain.service.CustomerCodeGenerator;
@@ -21,16 +22,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class CustomerApplicationService {
 
     private final CustomerRepository customerRepository;
+    private final CustomerRepositoryCustom customerSearchRepository;
     private final UserRepository userRepository;
     private final CustomerCodeGenerator customerCodeGenerator;
     private final CustomerLedgerRepository customerLedgerRepository;
 
     public CustomerApplicationService(
             CustomerRepository customerRepository,
+            CustomerRepositoryCustom customerSearchRepository,
             UserRepository userRepository,
             CustomerCodeGenerator customerCodeGenerator,
             CustomerLedgerRepository customerLedgerRepository) {
         this.customerRepository = customerRepository;
+        this.customerSearchRepository = customerSearchRepository;
         this.userRepository = userRepository;
         this.customerCodeGenerator = customerCodeGenerator;
         this.customerLedgerRepository = customerLedgerRepository;
@@ -78,7 +82,7 @@ public class CustomerApplicationService {
         if ((search == null || search.isBlank()) && hasOutstandingBalance == null) {
             return customerRepository.findAll(pageable);
         }
-        return customerRepository.search(new CustomerSearchCriteria(search, hasOutstandingBalance), pageable);
+        return customerSearchRepository.search(new CustomerSearchCriteria(search, hasOutstandingBalance), pageable);
     }
 
     @Transactional

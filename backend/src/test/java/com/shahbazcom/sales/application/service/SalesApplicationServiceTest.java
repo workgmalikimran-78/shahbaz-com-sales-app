@@ -25,6 +25,7 @@ import com.shahbazcom.sales.domain.repository.InvoiceRepository;
 import com.shahbazcom.sales.domain.repository.OutboxEventRepository;
 import com.shahbazcom.sales.domain.repository.ProductRepository;
 import com.shahbazcom.sales.domain.repository.SaleRepository;
+import com.shahbazcom.sales.domain.repository.SaleRepositoryCustom;
 import com.shahbazcom.sales.domain.repository.StockMovementRepository;
 import com.shahbazcom.sales.domain.repository.UserRepository;
 import com.shahbazcom.sales.domain.repository.WarehouseRepository;
@@ -44,6 +45,7 @@ import org.springframework.data.domain.AuditorAware;
 class SalesApplicationServiceTest {
 
     @Mock private SaleRepository saleRepository;
+    @Mock private SaleRepositoryCustom saleSearchRepository;
     @Mock private InvoiceRepository invoiceRepository;
     @Mock private CustomerRepository customerRepository;
     @Mock private UserRepository userRepository;
@@ -66,6 +68,7 @@ class SalesApplicationServiceTest {
     void setUp() {
         service = new SalesApplicationService(
                 saleRepository,
+                saleSearchRepository,
                 invoiceRepository,
                 customerRepository,
                 userRepository,
