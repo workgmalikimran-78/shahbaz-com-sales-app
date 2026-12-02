@@ -2,21 +2,35 @@ import * as FileSystem from "expo-file-system";
 import { apiClient } from "./client";
 import type { InvoiceEmailResult, InvoiceResponse, InvoiceWhatsAppResult, Page } from "./types";
 
-export async function listInvoicesForCustomer(customerId: string): Promise<Page<InvoiceResponse>> {
+export interface InvoiceSearchFilters {
+  customerId?: string;
+  salesmanId?: string;
+  status?: InvoiceResponse["status"];
+  outstandingOnly?: boolean;
+  from?: string;
+  to?: string;
+  invoiceNumberPrefix?: string;
+  sort?: string;
+}
+
+export async function listInvoices(
+  filters: InvoiceSearchFilters,
+  page = 0,
+  size = 50,
+): Promise<Page<InvoiceResponse>> {
   const response = await apiClient.get<Page<InvoiceResponse>>("/api/v1/invoices", {
-    params: { customerId, page: 0, size: 50 },
+    params: { ...filters, page, size },
   });
   return response.data;
 }
 
 /**
- * Same "flat paginated list, filter client-side" limitation as listRecentSales - no server-side
- * filter by salesman exists on this endpoint (invoices don't even carry a salesmanId column, only
- * saleId), so HistoryScreen cross-references this against listRecentSales to find "my" invoices.
+ * A single customer's outstanding-invoice count is inherently small, and the FIFO payment
+ * allocation in PaymentsScreen needs the COMPLETE set to pick correctly - not just whatever
+ * page happens to be visible - so this is a generous single fetch, not pagination.
  */
-export async function listRecentInvoices(size = 50): Promise<Page<InvoiceResponse>> {
-  const response = await apiClient.get<Page<InvoiceResponse>>("/api/v1/invoices", { params: { page: 0, size } });
-  return response.data;
+export async function listOutstandingInvoicesForCustomer(customerId: string): Promise<Page<InvoiceResponse>> {
+  return listInvoices({ customerId, outstandingOnly: true, sort: "dueDate,asc" }, 0, 200);
 }
 
 function blobToBase64(blob: Blob): Promise<string> {

@@ -5,11 +5,13 @@ import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   Stack,
   TextField,
   Typography,
@@ -26,18 +28,22 @@ import {
 } from "../api/customers";
 import type { Customer } from "../api/types";
 import { extractErrorMessage } from "../api/client";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
 
 export function CustomersPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
+  const [hasOutstandingBalance, setHasOutstandingBalance] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const queryClient = useQueryClient();
+  const debouncedSearch = useDebouncedValue(search);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["customers", page, pageSize, search],
-    queryFn: () => listCustomers(page, pageSize, search || undefined),
+    queryKey: ["customers", page, pageSize, debouncedSearch, hasOutstandingBalance],
+    queryFn: () =>
+      listCustomers(page, pageSize, debouncedSearch || undefined, hasOutstandingBalance || undefined),
   });
 
   const toggleStatusMutation = useMutation({
@@ -95,16 +101,30 @@ export function CustomersPage() {
           New Customer
         </Button>
       </Stack>
-      <TextField
-        label="Search by name"
-        size="small"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(0);
-        }}
-        sx={{ mb: 2, width: 300 }}
-      />
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+        <TextField
+          label="Search by name, code, or mobile"
+          size="small"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          sx={{ width: 300 }}
+        />
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={hasOutstandingBalance}
+              onChange={(e) => {
+                setHasOutstandingBalance(e.target.checked);
+                setPage(0);
+              }}
+            />
+          }
+          label="Outstanding balance only"
+        />
+      </Stack>
       <Box sx={{ height: 560 }}>
         <DataGrid
           rows={data?.content ?? []}

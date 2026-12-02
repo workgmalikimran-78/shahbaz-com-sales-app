@@ -52,6 +52,12 @@ export interface Product {
   status: "ACTIVE" | "DISCONTINUED";
 }
 
+export interface ProductCategory {
+  id: string;
+  name: string;
+  parentCategoryId: string | null;
+}
+
 export interface CreateSaleItemRequest {
   productId: string;
   quantity: number;
@@ -79,6 +85,11 @@ export interface SaleItemResponse {
   discountAmount: string;
   taxAmount: string;
   lineTotal: string;
+}
+
+export interface SalesSummary {
+  count: number;
+  totalAmount: string;
 }
 
 export interface SaleResponse {

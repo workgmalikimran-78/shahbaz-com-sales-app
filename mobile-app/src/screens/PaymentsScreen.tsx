@@ -11,15 +11,13 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { listInvoicesForCustomer } from "../api/invoices";
+import { listOutstandingInvoicesForCustomer } from "../api/invoices";
 import { useCart } from "../cart/CartContext";
 import { useSync } from "../offline/SyncContext";
 import type { PendingPayment, PendingPaymentStage } from "../offline/types";
 import type { InvoiceResponse, PaymentMethod } from "../api/types";
 
 const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "BANK_TRANSFER", "CHEQUE", "OTHER"];
-
-const OUTSTANDING_STATUSES = new Set(["ISSUED", "PARTIALLY_PAID"]);
 
 /**
  * Allocates a payment across a customer's outstanding invoices oldest-due-date-first (a
@@ -60,17 +58,16 @@ export function PaymentsScreen() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("CASH");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // outstandingOnly + sort=dueDate,asc are applied server-side (see api/invoices.ts) - the FIFO
+  // allocation below needs the complete outstanding set for this one customer, not just a page
+  // of it, which is why this is a generous single fetch rather than paginated/infinite-scroll.
   const { data, isLoading } = useQuery({
-    queryKey: ["invoices", "customer", customer?.id],
-    queryFn: () => listInvoicesForCustomer(customer!.id),
+    queryKey: ["invoices", "customer", customer?.id, "outstanding"],
+    queryFn: () => listOutstandingInvoicesForCustomer(customer!.id),
     enabled: Boolean(customer),
   });
 
-  const outstandingInvoices = useMemo(() => {
-    return (data?.content ?? [])
-      .filter((invoice) => OUTSTANDING_STATUSES.has(invoice.status))
-      .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
-  }, [data]);
+  const outstandingInvoices = useMemo(() => data?.content ?? [], [data]);
 
   const amount = Number(amountText);
   const isAmountValid = amountText.length > 0 && !Number.isNaN(amount) && amount > 0;
@@ -127,22 +124,27 @@ export function PaymentsScreen() {
         <Text style={styles.empty}>No outstanding invoices for this customer.</Text>
       ) : (
         <View style={styles.card}>
-          {outstandingInvoices.map((invoice) => {
-            const allocation = allocations.find((a) => a.invoiceId === invoice.id);
-            return (
-              <View key={invoice.id} style={styles.invoiceRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.invoiceNumber}>{invoice.invoiceNumber}</Text>
-                  <Text style={styles.meta}>
-                    Due {invoice.dueDate ?? "—"} · Balance {invoice.balanceDue}
-                  </Text>
+          <FlatList
+            data={outstandingInvoices}
+            keyExtractor={(invoice) => invoice.id}
+            scrollEnabled={false}
+            renderItem={({ item: invoice }) => {
+              const allocation = allocations.find((a) => a.invoiceId === invoice.id);
+              return (
+                <View style={styles.invoiceRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.invoiceNumber}>{invoice.invoiceNumber}</Text>
+                    <Text style={styles.meta}>
+                      Due {invoice.dueDate ?? "—"} · Balance {invoice.balanceDue}
+                    </Text>
+                  </View>
+                  {allocation && (
+                    <Text style={styles.allocationTag}>Apply {allocation.amount.toFixed(2)}</Text>
+                  )}
                 </View>
-                {allocation && (
-                  <Text style={styles.allocationTag}>Apply {allocation.amount.toFixed(2)}</Text>
-                )}
-              </View>
-            );
-          })}
+              );
+            }}
+          />
           <View style={styles.divider} />
           <Text style={styles.meta}>Total outstanding: {totalOutstanding.toFixed(2)}</Text>
         </View>

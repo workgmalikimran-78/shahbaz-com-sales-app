@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import { DataGrid, type GridColDef, type GridSortModel } from "@mui/x-data-grid";
 import {
   Alert,
   Box,
   Button,
+  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
   Stack,
   TextField,
@@ -28,18 +30,45 @@ import {
 } from "../api/products";
 import type { Product } from "../api/types";
 import { extractErrorMessage } from "../api/client";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+
+// The backend also accepts sort=availableStock,<dir> (used by the mobile app's "Stock" sort
+// chip), but this grid has no bound stock-quantity column to click-to-sort on yet - min stock
+// LEVEL (a reorder threshold) isn't the same thing as actual on-hand quantity, which lives in
+// Inventory, not Product. Wiring a live stock column here is tracked separately.
+const SORTABLE_FIELDS: Record<string, string> = {
+  name: "name",
+  salePrice: "salePrice",
+};
 
 export function ProductsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sortModel, setSortModel] = useState<GridSortModel>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const queryClient = useQueryClient();
+  const debouncedSearch = useDebouncedValue(search);
+
+  const sort =
+    sortModel.length > 0 && SORTABLE_FIELDS[sortModel[0].field]
+      ? `${SORTABLE_FIELDS[sortModel[0].field]},${sortModel[0].sort ?? "asc"}`
+      : undefined;
+
+  const { data: categories } = useQuery({ queryKey: ["product-categories"], queryFn: listProductCategories });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["products", page, pageSize, search],
-    queryFn: () => listProducts(page, pageSize, search || undefined),
+    queryKey: ["products", page, pageSize, debouncedSearch, categoryId, inStockOnly, sort],
+    queryFn: () =>
+      listProducts(page, pageSize, {
+        search: debouncedSearch || undefined,
+        categoryId: categoryId || undefined,
+        inStockOnly: inStockOnly || undefined,
+        sort,
+      }),
   });
 
   const toggleStatusMutation = useMutation({
@@ -89,16 +118,48 @@ export function ProductsPage() {
           New Product
         </Button>
       </Stack>
-      <TextField
-        label="Search by name or SKU"
-        size="small"
-        value={search}
-        onChange={(e) => {
-          setSearch(e.target.value);
-          setPage(0);
-        }}
-        sx={{ mb: 2, width: 300 }}
-      />
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+        <TextField
+          label="Search by name, SKU, or barcode"
+          size="small"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(0);
+          }}
+          sx={{ width: 300 }}
+        />
+        <TextField
+          label="Category"
+          select
+          size="small"
+          value={categoryId}
+          onChange={(e) => {
+            setCategoryId(e.target.value);
+            setPage(0);
+          }}
+          sx={{ width: 180 }}
+        >
+          <MenuItem value="">All categories</MenuItem>
+          {categories?.map((category) => (
+            <MenuItem key={category.id} value={category.id}>
+              {category.name}
+            </MenuItem>
+          ))}
+        </TextField>
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={inStockOnly}
+              onChange={(e) => {
+                setInStockOnly(e.target.checked);
+                setPage(0);
+              }}
+            />
+          }
+          label="In stock only"
+        />
+      </Stack>
       <Box sx={{ height: 560 }}>
         <DataGrid
           rows={data?.content ?? []}
@@ -112,6 +173,9 @@ export function ProductsPage() {
             setPageSize(model.pageSize);
           }}
           pageSizeOptions={[10, 25, 50]}
+          sortingMode="server"
+          sortModel={sortModel}
+          onSortModelChange={setSortModel}
           disableRowSelectionOnClick
         />
       </Box>

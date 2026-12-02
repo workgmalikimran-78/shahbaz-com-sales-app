@@ -1,5 +1,5 @@
 import { apiClient } from "./client";
-import type { CreateSaleRequest, Page, SaleResponse } from "./types";
+import type { CreateSaleRequest, Page, SaleResponse, SalesSummary } from "./types";
 
 /**
  * These two calls are what the offline sync engine (src/offline/syncEngine.ts) replays once
@@ -18,13 +18,22 @@ export async function postSale(saleId: string): Promise<SaleResponse> {
   return response.data;
 }
 
-/**
- * No server-side filter by salesman/date exists on this endpoint (it's a flat paginated list),
- * so the Dashboard's "today's sales" summary filters the first page client-side. That's a real
- * limitation for a salesman with more than `size` sales already today, not a fabricated number -
- * acceptable for now, revisit if a dedicated summary endpoint is ever added.
- */
-export async function listRecentSales(size = 50): Promise<Page<SaleResponse>> {
-  const response = await apiClient.get<Page<SaleResponse>>("/api/v1/sales", { params: { page: 0, size } });
+export interface SaleSearchFilters {
+  salesmanId?: string;
+  status?: SaleResponse["status"];
+  from?: string;
+  to?: string;
+  saleNumberPrefix?: string;
+  sort?: string;
+}
+
+export async function listSales(filters: SaleSearchFilters, page = 0, size = 50): Promise<Page<SaleResponse>> {
+  const response = await apiClient.get<Page<SaleResponse>>("/api/v1/sales", { params: { ...filters, page, size } });
+  return response.data;
+}
+
+/** Server-computed count/total of POSTED sales - never paginated/row-limited, unlike listSales. */
+export async function getSalesSummary(salesmanId?: string, from?: string, to?: string): Promise<SalesSummary> {
+  const response = await apiClient.get<SalesSummary>("/api/v1/sales/summary", { params: { salesmanId, from, to } });
   return response.data;
 }

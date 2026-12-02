@@ -16,8 +16,15 @@ export interface CreateCustomerRequest {
 
 export type UpdateCustomerRequest = Omit<CreateCustomerRequest, "openingBalance">;
 
-export async function listCustomers(page: number, size: number, search?: string): Promise<Page<Customer>> {
-  const response = await apiClient.get<Page<Customer>>("/api/v1/customers", { params: { page, size, search } });
+export async function listCustomers(
+  page: number,
+  size: number,
+  search?: string,
+  hasOutstandingBalance?: boolean,
+): Promise<Page<Customer>> {
+  const response = await apiClient.get<Page<Customer>>("/api/v1/customers", {
+    params: { page, size, search, hasOutstandingBalance },
+  });
   return response.data;
 }
 

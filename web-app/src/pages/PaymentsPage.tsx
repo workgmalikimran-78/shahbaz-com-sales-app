@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DataGrid, type GridColDef, type GridRowParams } from "@mui/x-data-grid";
 import {
+  Autocomplete,
   Box,
   Dialog,
   DialogContent,
@@ -9,21 +10,72 @@ import {
   List,
   ListItem,
   ListItemText,
+  MenuItem,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 import { listPayments } from "../api/payments";
-import type { Payment } from "../api/types";
+import { listCustomers } from "../api/customers";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type { Customer, Payment, PaymentMethod } from "../api/types";
+
+const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "BANK_TRANSFER", "CHEQUE", "OTHER"];
+const PAYMENT_STATUSES: Payment["status"][] = ["RECORDED", "ALLOCATED", "REVERSED"];
 
 export function PaymentsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["payments", page, pageSize],
-    queryFn: () => listPayments(page, pageSize),
+  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
+  const [status, setStatus] = useState<Payment["status"] | "">("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [receiptSearch, setReceiptSearch] = useState("");
+  const debouncedCustomerSearch = useDebouncedValue(customerSearch);
+  const debouncedReceiptSearch = useDebouncedValue(receiptSearch);
+
+  const customerOptionsQuery = useQuery({
+    queryKey: ["customers", "options", debouncedCustomerSearch],
+    queryFn: () => listCustomers(0, 10, debouncedCustomerSearch || undefined),
+    enabled: debouncedCustomerSearch.length > 0,
   });
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["payments", page, pageSize, customer?.id, paymentMethod, status, from, to, debouncedReceiptSearch],
+    queryFn: () =>
+      listPayments(page, pageSize, {
+        customerId: customer?.id,
+        paymentMethod: paymentMethod || undefined,
+        status: status || undefined,
+        from: from ? `${from}T00:00:00Z` : undefined,
+        to: to ? `${to}T23:59:59Z` : undefined,
+        paymentNumberPrefix: debouncedReceiptSearch || undefined,
+      }),
+  });
+
+  function resetPageAnd<T>(setter: (value: T) => void) {
+    return (value: T) => {
+      setter(value);
+      setPage(0);
+    };
+  }
+
+  function clearFilters() {
+    setCustomer(null);
+    setCustomerSearch("");
+    setPaymentMethod("");
+    setStatus("");
+    setFrom("");
+    setTo("");
+    setReceiptSearch("");
+    setPage(0);
+  }
+
+  const hasActiveFilters = Boolean(customer || paymentMethod || status || from || to || receiptSearch);
 
   const columns: GridColDef<Payment>[] = [
     {
@@ -57,6 +109,93 @@ export function PaymentsPage() {
           Click a row to see which invoices it was allocated against.
         </Typography>
       </Stack>
+
+      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+        <Autocomplete
+          size="small"
+          sx={{ width: 240 }}
+          options={customerOptionsQuery.data?.content ?? []}
+          getOptionLabel={(option) => option.name}
+          value={customer}
+          onChange={(_, value) => resetPageAnd(setCustomer)(value)}
+          inputValue={customerSearch}
+          onInputChange={(_, value) => setCustomerSearch(value)}
+          renderInput={(params) => <TextField {...params} label="Customer" />}
+          isOptionEqualToValue={(option, value) => option.id === value.id}
+        />
+        <TextField
+          label="Receipt #"
+          size="small"
+          sx={{ width: 160 }}
+          value={receiptSearch}
+          onChange={(e) => resetPageAnd(setReceiptSearch)(e.target.value)}
+        />
+        <TextField
+          label="Method"
+          select
+          size="small"
+          sx={{ width: 160 }}
+          value={paymentMethod}
+          onChange={(e) => resetPageAnd(setPaymentMethod)(e.target.value as PaymentMethod | "")}
+        >
+          <MenuItem value="">All methods</MenuItem>
+          {PAYMENT_METHODS.map((method) => (
+            <MenuItem key={method} value={method}>
+              {method.replace("_", " ")}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="Status"
+          select
+          size="small"
+          sx={{ width: 150 }}
+          value={status}
+          onChange={(e) => resetPageAnd(setStatus)(e.target.value as Payment["status"] | "")}
+        >
+          <MenuItem value="">All statuses</MenuItem>
+          {PAYMENT_STATUSES.map((s) => (
+            <MenuItem key={s} value={s}>
+              {s}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="From"
+          type="date"
+          size="small"
+          sx={{ width: 160 }}
+          InputLabelProps={{ shrink: true }}
+          value={from}
+          onChange={(e) => resetPageAnd(setFrom)(e.target.value)}
+        />
+        <TextField
+          label="To"
+          type="date"
+          size="small"
+          sx={{ width: 160 }}
+          InputLabelProps={{ shrink: true }}
+          value={to}
+          onChange={(e) => resetPageAnd(setTo)(e.target.value)}
+        />
+        {hasActiveFilters && (
+          <Typography
+            component="button"
+            onClick={clearFilters}
+            sx={{
+              color: "primary.main",
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "0.875rem",
+              alignSelf: "center",
+            }}
+          >
+            Clear filters
+          </Typography>
+        )}
+      </Stack>
+
       <Box sx={{ height: 560 }}>
         <DataGrid
           rows={data?.content ?? []}
@@ -72,6 +211,15 @@ export function PaymentsPage() {
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
           onRowClick={(params: GridRowParams<Payment>) => setSelectedPayment(params.row)}
+          slots={{
+            noRowsOverlay: () => (
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+                <Typography color="text.secondary">
+                  {hasActiveFilters ? "No payments match these filters." : "No payments recorded yet."}
+                </Typography>
+              </Box>
+            ),
+          }}
         />
       </Box>
       <Dialog open={selectedPayment !== null} onClose={() => setSelectedPayment(null)} maxWidth="sm" fullWidth>

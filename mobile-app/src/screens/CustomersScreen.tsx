@@ -1,27 +1,30 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import {
-  ActivityIndicator,
-  FlatList,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { searchCustomers } from "../api/customers";
 import { useCart } from "../cart/CartContext";
+import { useSync } from "../offline/SyncContext";
+import { PaginatedFlatList } from "../components/PaginatedFlatList";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import type { Customer } from "../api/types";
 
 export function CustomersScreen() {
   const [search, setSearch] = useState("");
+  const [outstandingOnly, setOutstandingOnly] = useState(false);
+  const debouncedSearch = useDebouncedValue(search);
   const { customer: selectedCustomer, setCustomer } = useCart();
+  const { isOnline } = useSync();
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
-    queryKey: ["customers", search],
-    queryFn: () => searchCustomers(search),
-  });
+  const { items, isLoading, isFetchingNextPage, isRefetching, hasNextPage, error, fetchNextPage, refetch } =
+    usePaginatedQuery({
+      queryKey: ["customers", debouncedSearch, outstandingOnly],
+      queryFn: (page) =>
+        searchCustomers(
+          { search: debouncedSearch || undefined, hasOutstandingBalance: outstandingOnly || undefined },
+          page,
+        ),
+    });
 
   function renderItem({ item }: { item: Customer }) {
     const isSelected = selectedCustomer?.id === item.id;
@@ -45,31 +48,37 @@ export function CustomersScreen() {
       <View style={styles.searchRow}>
         <TextInput
           style={styles.search}
-          placeholder="Search customers by name"
+          placeholder="Search by name, code, or mobile"
           value={search}
           onChangeText={setSearch}
         />
         <TouchableOpacity
           style={styles.syncButton}
           onPress={() => refetch()}
-          disabled={isFetching}
+          disabled={isRefetching}
           accessibilityLabel="Sync customers"
         >
-          <Ionicons name="sync" size={22} color={isFetching ? "#aaa" : "#1565c0"} />
+          <Ionicons name="sync" size={22} color={isRefetching ? "#aaa" : "#1565c0"} />
         </TouchableOpacity>
       </View>
-      {isLoading ? (
-        <ActivityIndicator style={styles.loader} />
-      ) : (
-        <FlatList
-          data={data?.content ?? []}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          refreshing={isFetching}
-          onRefresh={() => refetch()}
-          ListEmptyComponent={<Text style={styles.empty}>No customers found.</Text>}
-        />
-      )}
+      <View style={styles.filterRow}>
+        <Text style={styles.filterLabel}>Outstanding balance only</Text>
+        <Switch value={outstandingOnly} onValueChange={setOutstandingOnly} />
+      </View>
+      <PaginatedFlatList
+        items={items}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        isLoading={isLoading}
+        isFetchingNextPage={isFetchingNextPage}
+        isRefetching={isRefetching}
+        hasNextPage={hasNextPage}
+        error={error}
+        onEndReached={fetchNextPage}
+        onRefresh={refetch}
+        isOnline={isOnline}
+        emptyMessage="No customers found."
+      />
     </View>
   );
 }
@@ -96,7 +105,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  loader: { marginTop: 40 },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  filterLabel: { fontSize: 14, color: "#333" },
   row: {
     backgroundColor: "#fff",
     borderRadius: 8,
@@ -107,5 +126,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: "600" },
   meta: { fontSize: 13, color: "#666", marginTop: 2 },
   selectedTag: { fontSize: 12, color: "#1565c0", fontWeight: "600", marginTop: 4 },
-  empty: { textAlign: "center", color: "#888", marginTop: 40 },
 });

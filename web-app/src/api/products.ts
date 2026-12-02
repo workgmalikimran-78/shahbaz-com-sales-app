@@ -16,8 +16,19 @@ export interface CreateProductRequest {
 
 export type UpdateProductRequest = Omit<CreateProductRequest, "sku" | "barcode">;
 
-export async function listProducts(page: number, size: number, search?: string): Promise<Page<Product>> {
-  const response = await apiClient.get<Page<Product>>("/api/v1/products", { params: { page, size, search } });
+export interface ProductSearchFilters {
+  search?: string;
+  categoryId?: string;
+  inStockOnly?: boolean;
+  sort?: string;
+}
+
+export async function listProducts(
+  page: number,
+  size: number,
+  filters: ProductSearchFilters = {},
+): Promise<Page<Product>> {
+  const response = await apiClient.get<Page<Product>>("/api/v1/products", { params: { page, size, ...filters } });
   return response.data;
 }
 

@@ -9,7 +9,12 @@ import { NotificationsProvider } from "./notifications/NotificationsContext";
 import { theme } from "./theme";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    // Default staleTime is 0, so every grid would otherwise refetch on every mount/focus even
+    // right after a mutation - mutations already call invalidateQueries explicitly where they
+    // need to, so a short staleTime here only cuts down on redundant identical requests.
+    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000, gcTime: 5 * 60_000 },
+  },
 });
 
 createRoot(document.getElementById("root")!).render(
