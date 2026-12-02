@@ -1,0 +1,158 @@
+# Implementation Plan
+
+Nine phases, per the multi-platform addendum's overall build order (this supersedes the original single-frontend spec's backend-module-oriented phase list for *sequencing* purposes — the module content of that list is still accurate, just regrouped around the mobile/web split).
+
+## Phase 1 — Backend Foundation, Database, Authentication ✅ (this increment)
+
+- Repo scaffold (`backend/`, `mobile-app/`, `web-app/`, `database/`, `infrastructure/`, `docs/`).
+- Full baseline PostgreSQL schema (32 tables, 9 Flyway migrations) — see [DATABASE_DESIGN.md](DATABASE_DESIGN.md).
+- JWT auth + refresh-token rotation + RBAC (6 roles, 90-permission matrix) — see [ARCHITECTURE.md](ARCHITECTURE.md) §8.
+- `AuthController`, `UserController`, `RoleController` with full test coverage (41 unit + 11 integration tests).
+- Local Docker Compose (backend + Postgres).
+
+**Exit criteria**: `./mvnw test` green (all classes, run individually or together on a non-contended host — see [backend/README.md](../backend/README.md) for a known Testcontainers/host-load caveat); `docker compose up --build` serves a working `/api/v1/auth/login` against the seeded accounts; Swagger documents every endpoint.
+
+## Phase 2 — Core Customer, Product and Inventory APIs ✅
+
+- CRUD for `customers`, `customer_addresses`, `products`, `product_categories`, `warehouses`, `inventory`, plus a stock-adjustment endpoint writing `stock_movements` (not sale-driven decrements yet — that's Phase 5).
+- Server-side customer code generation via a dedicated `customer_code_seq` (Flyway `V10`), avoiding the race condition a naive count-based approach would have.
+- RBAC-gated per the permission matrix already seeded in Phase 1 (`CUSTOMER:*`, `PRODUCT:*`, `INVENTORY:*`, `WAREHOUSE:*`) — confirmed by an integration test that SALESMAN can register a customer but gets 403 creating a product.
+- Negative-inventory prevention (`InsufficientStockException`, 409) unless `allowNegative` is explicitly passed.
+
+**Exit criteria**: ✅ full CRUD + list/search for each entity, integration-tested (18 new unit tests + 2 integration tests, all green), Swagger-documented.
+
+## Phase 3 — Web Admin Application ✅
+
+- Real `web-app/` code: Vite + React 18 + TypeScript + MUI v5 + MUI X DataGrid + React Router v6 + TanStack Query v5 + Axios + React Hook Form.
+- Consumes Phase 1 (auth) and Phase 2 (master data) APIs: login (with refresh-token rotation handled transparently by an Axios interceptor), dashboard (real counts, no fabricated KPIs), customers, products, categories, warehouses, inventory (incl. stock adjustment), users (list/activate/deactivate), roles (read-only).
+- **Management-focused only** — no sales-entry or payment-collection UI (see [WEB_APP_DESIGN.md](WEB_APP_DESIGN.md)); there is also no "create user" UI since Phase 1 never added that endpoint (only admin-driven activate/deactivate of users who already exist).
+- RBAC-gated navigation: Users/Roles only appear in the sidebar for SUPER_ADMIN/ADMIN, enforced client-side via a second `ProtectedRoute` layer (the backend's own `@PreAuthorize` is the real boundary either way).
+- Token storage: localStorage (documented open decision in [WEB_APP_DESIGN.md](WEB_APP_DESIGN.md), resolved here for simplicity — acceptable for an internal admin tool).
+
+**Exit criteria**: ✅ admin can log in, manage customers/products/categories/warehouses/inventory/users through the UI — verified live in a real browser against the actual backend (not just unit tests), including the full create-customer/create-product/create-warehouse/adjust-stock round trip and RBAC-gated nav.
+
+**Bugs found and fixed during this phase's live verification** (not caught by Phase 2's backend-only tests, since they only manifest via the *list* code path, not the single-entity-just-created-in-memory path): `Customer.assignedSalesman`, `Product.category`, and `Inventory.product`/`Inventory.warehouse` all needed `FetchType.EAGER` — same root cause as the Phase 1 `Role.permissions` fix (a lazy proxy read outside any Hibernate session, since `open-in-view` is disabled). Regression-tested in `CatalogAndInventoryIntegrationTest`.
+
+## Phase 4 — Mobile Salesman Application ✅
+
+- Real `mobile-app/` code: Expo SDK 51 + React Native 0.74 + TypeScript + React Navigation (bottom tabs) + TanStack Query + Axios + `expo-secure-store`.
+- Auth (login/logout, token persistence), Dashboard, Customer search, Product catalog search, and a fully-functional local Cart (add/remove/adjust quantity, live subtotal/tax/grand-total) — all against the real Phase 1/2 APIs, no mock data.
+- Local SQLite (`expo-sqlite`) and background sync are declared dependencies but intentionally unused until Phase 6 — the cart today is in-memory React state only.
+- **"Post Sale" is visibly present but disabled**, with an inline note that it needs Phase 5's Sales API — honest about what's not built yet rather than a silent no-op.
+
+**Exit criteria**: ✅ salesman can log in, browse live customers/products, build a cart with correct running totals — verified live (not just type-checked) via `expo start --web` rendered in a real browser against the real dockerized backend, since this machine has no full Xcode install for the native iOS Simulator (confirmed via `expo-doctor`: 17/17 checks pass; native-only concerns like the real iOS Keychain and native navigation gestures remain unverified here).
+
+**Bug found and fixed during this phase's live verification**: `AuthContext`'s initial session check called `tokenStorage.getAccessToken()` outside any `try/catch` — on web this always throws (`expo-secure-store` has no web implementation) and permanently hung the splash spinner. Fixed to treat *any* token-storage failure as "no session" rather than only the expected "no token" case; this also protects real devices against a corrupted/inaccessible keychain hanging the app the same way. `tokenStorage` also gained a `localStorage`-backed fallback for `Platform.OS === "web"`, purely so `expo start --web` stays usable as a fast dev-iteration loop — not a shipped target platform.
+
+## Phase 5 — Sales, Invoice and Payment Workflows ✅
+
+- `sales`, `sale_items`, `invoices`, `payments`, `payment_allocations`, `customer_ledger` get real application logic and APIs (`SalesApplicationService`, `PaymentApplicationService`, `InvoiceApplicationService`).
+- Server-side invoice/sale/payment numbering via dedicated sequences (`V11` migration: `sale_number_seq`, `invoice_number_seq`, `payment_number_seq`) — same pattern as Phase 2's `customer_code_seq`.
+- Pricing is **entirely server-resolved** from the product catalog (`Product.salePrice`/`taxRatePercent`) — `CreateSaleItemCommand` carries no price field at all, so there is nothing for a client to submit even if it wanted to.
+- The critical transaction workflow, all in one `@Transactional` method (`SalesApplicationService.postSale`): validate stock against the default warehouse → decrement inventory + write a `SALE` stock movement → assign the authoritative sale/invoice numbers → create the invoice → debit the customer ledger and `Customer.outstandingBalance`.
+- `PaymentApplicationService.recordPayment`: collects a payment (idempotency-key guarded), optionally allocates it across one or more of the customer's invoices (partial/advance payments supported), updates each invoice's `amountPaid`/status, credits the customer ledger.
+- Idempotent creation on both `createDraft` (sale) and `recordPayment`: a repeated call with the same `idempotencyKey` returns the existing resource rather than creating a duplicate.
+- `outbox_events` remains intentionally untouched — Phase 7 is where WhatsApp/email/PDF generation actually gets wired to this transaction via the outbox, not before.
+- Fixed a gap found while wiring this up: the `SALESMAN` role's seeded permissions (`V8`) never included `LEDGER:READ`, even though "Customer Ledger" is an explicit mobile module — added.
+
+**Exit criteria**: ✅ a sale can be posted end-to-end (stock decrements, invoice generated, ledger updated) and a payment collected against it (invoice → PAID, ledger credited, customer balance back to zero) — verified by a real HTTP integration test (`SalesAndPaymentsIntegrationTest`) run entirely as the seeded SALESMAN account, plus 19 new unit tests covering pricing, stock validation, idempotency, and payment-allocation edge cases (over-allocation, cross-customer allocation, partial payment). Concurrent-sale stress testing is explicitly **not** covered (see [DATABASE_DESIGN.md](DATABASE_DESIGN.md) §6 — optimistic locking on `inventory` is the current mechanism, pessimistic locking for this specific hot path remains an open question for whenever real concurrency testing is prioritized).
+
+## Phase 6 — Offline-First Mobile Synchronization ✅ (sales only — payments not yet offline)
+
+- **Backend**: `CreateSaleRequest`/`CreateSaleCommand` carry `clientTransactionId`/`originalCreatedAt` through to the persisted `Sale` row (`SalesApplicationService.createDraft`); `V8` migration gap fixed (`SALESMAN` got `LEDGER:READ`, already captured in Phase 5). Regression-guarded by `SalesApplicationServiceTest#createDraftPreservesTheOfflineClientTransactionIdAndOriginalTimestamp`.
+- **Mobile**: a full offline sales queue in `mobile-app/src/offline/` — SQLite-backed `pending_sales` table, a two-stage (`createSale` → `postSale`) sync engine that distinguishes terminal (4xx/5xx) from transient (no response) failures, and a `SyncContext` that drains the queue on app start/foreground/15s poll/manual trigger. `CartScreen`'s "Post Sale" button is live: it queues the sale locally and clears the cart immediately, with a visible per-sale status list (queued/created-on-server/synced/failed+retry) below it.
+- One UUID per pending row serves as both `clientTransactionId` and `idempotencyKey` — see [OFFLINE_SYNC_DESIGN.md](OFFLINE_SYNC_DESIGN.md) §2 for why that's safe and sufficient rather than two separate keys.
+- **Not done**: offline payment collection (no mobile payment screen exists yet — see [OFFLINE_SYNC_DESIGN.md](OFFLINE_SYNC_DESIGN.md) §5), and conflict-resolution policy for two offline sales colliding on the same resource (§6, still open).
+
+**Exit criteria**: ✅ **verified end-to-end on a real Android emulator** (Pixel 10, API 37). Backend: full unit + integration test suite green, including the offline-field regression test. Mobile: `npx tsc --noEmit` clean across `src/offline/`; logged in as `demo.salesman`, built a real cart, tapped Post Sale, got a native "Sale queued" alert, watched the Offline Sync Queue entry progress to **Synced** with a real server-assigned sale number, and independently confirmed via `GET /api/v1/sales` that the sale exists on the backend with the correct amounts. The web preview still can't run the queue at all (`expo-sqlite` declares `"platforms": ["ios", "android"]` only), but that's no longer the only verification available — see [OFFLINE_SYNC_DESIGN.md](OFFLINE_SYNC_DESIGN.md) §7. Still open: the iOS path (no full Xcode on this machine), the `FAILED`/retry path, and a true offline (airplane-mode) trigger — the emulator run above was online throughout, so it proved the sync mechanism but not the offline-queuing trigger itself.
+
+## Phase 7 — PDF, WhatsApp, Email and Printer Integrations ✅ (backend complete; printer transport and web print fallback not built)
+
+- **PDF generation**: `InvoicePdfGenerator` (PDFBox, Apache-2.0 licensed — not iText's AGPL/commercial dual license) renders a one-page invoice from `Invoice`/`Sale`/`SaleItem`/`CompanySettings`. `GET /api/v1/invoices/{id}/pdf`.
+- **Transactional outbox**: `SalesApplicationService.postSale` writes an `outbox_events` row (`INVOICE_POSTED`) in the *same* transaction as the sale/invoice/ledger — the event can never exist without the sale, or vice versa. A new `OutboxProcessingService` (`@Scheduled`, disabled in integration tests via `app.outbox.processing.enabled=false`) drains `PENDING` events asynchronously and dispatches to whichever channels the customer has contact info for; the sale-posting transaction never depends on a provider responding.
+- **Email**: `SmtpEmailSender` via Spring's `JavaMailSender` — real SMTP, configured entirely through `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD`. **Tested against a real (embedded) SMTP server** — `SmtpEmailSenderTest` uses GreenMail to prove the message is actually sent and received, not just that a mock was invoked. No production provider credentials exist in this environment; swapping the env vars for a real SMTP relay needs no code change.
+- **WhatsApp**: `WhatsAppBusinessApiSender` calls the official WhatsApp Business Cloud API (Meta Graph API) per the spec's requirement that it be the official API. **Not tested against the real Meta endpoint** (needs a verified Meta Business account + registered phone number, which don't exist here) — `WhatsAppBusinessApiSenderTest` instead proves the exact request (URL, bearer header, JSON body) matches Meta's documented contract against a stubbed HTTP server.
+- **Real PDF attachments, not just a text mention**: both channels now carry the actual invoice PDF rather than a plain-text body alone. `EmailSender`/`WhatsAppSender` take a nullable `FileAttachment(filename, content, contentType)`; `OutboxProcessingService.generateInvoicePdfAttachment()` renders it once per event via the existing `InvoicePdfGenerator` and passes it to both senders (best-effort — a PDF-generation failure degrades to a plain-text send rather than failing the whole outbox event). `SmtpEmailSender` sends it as a real multipart attachment (`MimeMessageHelper`); `WhatsAppBusinessApiSender` implements Meta's real two-step flow (`POST /media` to upload, then a `document`-type message referencing the returned media id) rather than a text-only message. Verified with GreenMail attachment parsing (`SmtpEmailSenderTest`), chained `MockRestServiceServer` expectations for both HTTP calls (`WhatsAppBusinessApiSenderTest`), and a unit test proving `OutboxProcessingService` wires the generated PDF into both sends (`OutboxProcessingServiceTest`). Required adding `org.reactivestreams:reactive-streams` as a main dependency — `RestClient`'s multipart writer resolves a Reactive Streams type at registration even in this blocking servlet-stack app.
+- **Thermal printing (formatting only)**: `EscPosReceiptFormatter` produces raw ESC/POS bytes (58mm/80mm) for a posted invoice, fully unit-tested (`EscPosReceiptFormatterTest`) and exposed via `GET /api/v1/invoices/{id}/receipt`. **Not implemented**: actually transmitting those bytes to a physical printer over Bluetooth/USB (mobile) or QZ Tray/browser print (web) — that's a client-side transport concern needing real hardware this environment doesn't have.
+- Schema gap fixed while wiring this up: `message_delivery_logs` had no column recording which phone number a WhatsApp message was sent to (`V13` migration adds `to_number`, matching `email_delivery_logs.to_address`).
+- `CompanySettings` (schema-only since Phase 1) got its first real consumer — `V12` seeds one default row so PDF/receipt generation always has a header to render; there is still no settings-management API.
+
+**Exit criteria**: ✅ a posted invoice reliably produces a PDF and a receipt (`InvoiceDocumentsIntegrationTest`, real HTTP + Postgres), and attempts WhatsApp/email delivery without blocking or risking the sale's consistency if a provider is slow or unreachable (`OutboxProcessingServiceTest` proves a failed delivery still leaves the outbox event `SENT`, i.e. "attempted", with the failure visible on the delivery-log/notification rows instead). ⚠️ Email delivery is proven against a real SMTP server (not a live provider); WhatsApp delivery is proven only at the HTTP-request-shape level (not against live Meta); printer and browser-print transport are entirely unbuilt.
+
+## Phase 8 — Real-Time Notifications and Reporting ✅
+
+- **Backend reporting**: `ReportingApplicationService` (JdbcTemplate aggregate queries, not JPA — these are read-only SUM/COUNT/GROUP BY over Group D tables, not entity graphs) + `ReportController` expose 8 reports — sales summary, daily sales trend, top products, top customers, receivables aging (current/1-30/31-60/61+ day buckets), low stock, payment collection, salesman leaderboard. The original spec's exact "12 named reports" text wasn't available to cross-check titles against when this was built; these 8 were chosen for the real business value unambiguously implied by Phases 2/5's actual data, not guessed to match a count.
+- **WebSocket real-time notifications**: `WebSocketConfig` (STOMP over SockJS at `/ws`, simple in-memory broker), `JwtHandshakeInterceptor` (validates the JWT passed as `?token=` since SockJS's handshake has no Bearer-header equivalent, restricted to admin-facing roles), `RealtimeNotificationListener` (`@TransactionalEventListener(phase = AFTER_COMMIT)` — never announces a transaction that rolled back). `SalesApplicationService.postSale` publishes `InvoicePostedEvent` and, per line item, `LowStockEvent` when the post-sale quantity drops to or below the product's `min_stock_level`; `PaymentApplicationService.recordPayment` publishes `PaymentReceivedEvent`.
+- **Web dashboard**: real KPI cards (today's sales total/count, outstanding receivables, low-stock count) plus top-products and low-stock lists, all backed by the new report endpoints (`web-app/src/api/reports.ts`, `DashboardPage.tsx`) — no more fabricated/placeholder numbers.
+- **Web notification bell**: `NotificationsContext` (`@stomp/stompjs` + `sockjs-client`) connects on login, subscribes to `/topic/admin-notifications`, and a bell icon in `Layout.tsx` shows a live badge count + dropdown.
+
+**Two real bugs found and fixed via live browser + live Docker verification** (not caught by any automated test, since both are infrastructure/config issues rather than application logic):
+1. `sockjs-client` references the Node-only `global` identifier; Vite's dependency pre-bundling left it undefined, crashing the entire web-app before React rendered anything at all (`ReferenceError: global is not defined`, blank page). Neither `vite.config.ts`'s top-level `define` nor `optimizeDeps.esbuildOptions.define` reliably reached every scope sockjs-client references `global` from — fixed with a runtime shim in `index.html` (`window.global = window.global || window`), confirmed live; both `define`s were kept as defense-in-depth.
+2. The backend's CORS config didn't set `allowCredentials`, which SockJS's XHR-polling fallback transport requires even though this app's real auth is the query-param JWT, not a cookie — confirmed live (`/ws/info` blocked by the browser with "Access-Control-Allow-Credentials ... must be 'true'"), fixed in `SecurityConfig.corsConfigurationSource()`.
+3. A third, adjacent bug surfaced by rebuilding the Docker image for this verification (not by the Phase 8 code itself): adding `spring-boot-starter-mail` in Phase 7 auto-registered a `MailHealthIndicator` that attempts a live SMTP connection and drags `/actuator/health` to `DOWN` whenever `MAIL_HOST` is unset — confirmed live, fixed via `management.health.mail.enabled=false`, now regression-guarded by `AuthControllerIntegrationTest#actuatorHealthReportsUpEvenWithoutMailOrWhatsappConfigured`.
+
+**Exit criteria**: ✅ dashboard figures come from actual database records, verified live in a real browser against the real dockerized backend (not just unit/integration tests) — including a full live round trip: posting a sale via the API surfaced a new-invoice notification in the browser's bell dropdown with no page reload. Backend: 93 unit + 17 integration tests green (`OutboxProcessingServiceTest`-style unit tests for `JwtHandshakeInterceptorTest`/`RealtimeNotificationListenerTest`, plus `ReportingIntegrationTest` proving all 8 reports against real HTTP+Postgres data).
+
+## Post-Phase-8 — Invoice and Payment History Screens ✅
+
+- **Web**: `InvoicesPage.tsx` (`/invoices`) and `PaymentsPage.tsx` (`/payments`) — read-only, server-paginated management views over the existing `GET /api/v1/invoices` and `GET /api/v1/payments` endpoints. Deliberately invoice-centric, not sale-centric: a `Sale` is the salesman's internal draft/posted transaction record, while an `Invoice` is the billing document auto-generated the instant a sale posts (its own number, due date, balance due) and the one actually emailed/WhatsApped to customers — the business-facing history view should show the document customers and staff actually reference, not the internal transaction record. Clicking a payment row opens a dialog listing its invoice allocations.
+- **Mobile**: `HistoryScreen.tsx`, a new "History" tab with an Invoices/Payments segmented toggle. Same flat-list-filtered-client-side limitation as the existing Dashboard/Payments screens (no dedicated per-salesman endpoint yet): invoices don't carry a `salesmanId` directly, so the screen cross-references the salesman's own posted sales (`salesmanId` on `SaleResponse`) against each invoice's `saleId` to show only "my" invoices; payments are filtered directly via the new `receivedById`.
+- **Backend DTO addition**: `PaymentResponse` gained `receivedById` (alongside the existing `receivedByName`) so clients can filter payments by the receiving user without a fragile name match — mirrors how `SaleResponse.salesmanId` already works. `PaymentDtoMapper` updated to populate it; no migration needed (the underlying `Payment.receivedBy` relation already existed).
+
+**Exit criteria**: ✅ verified live against the real dockerized backend — web (Chrome preview, logged in as `superadmin`) and mobile (Android emulator via Expo Go, logged in as `demo.salesman`) both show real invoice/payment rows with correct numbers, statuses, and totals matching direct API calls.
+
+## Post-Phase-8 — Reports Page, Settings API, Offline Payment Queue ✅
+
+- **Web Reports page** (`ReportsPage.tsx`, `/reports`): a shared from/to date-range control above all 8 existing report endpoints (`ReportController`, previously only consumed piecemeal by the Dashboard) — Sales Summary, Daily Sales Trend, Top Products, Top Customers, Salesman Leaderboard, Receivables Aging, Payment Collection, Low Stock. Each table-shaped report gets a client-side CSV export button (`src/utils/csv.ts`, a plain `Blob`+`<a download>` helper — no new backend endpoint or export library needed).
+- **Company settings API** (`CompanySettingsController`, `GET`/`PUT /api/v1/settings`): the single `company_settings` row (schema-only since Phase 1, seeded by V12) finally has a real API and a web UI (`SettingsPage.tsx`, SUPER_ADMIN/ADMIN only, same restriction as Users/Roles) instead of being editable only via direct SQL. `SETTINGS:READ`/`SETTINGS:UPDATE` permissions already existed in Phase 1's seeded matrix — no new migration needed. `update()` always mutates the existing seeded row rather than creating a new one (there is deliberately only ever one row).
+- **Mobile offline payment queue**: `PaymentsScreen` (previously a direct online-only `POST /api/v1/payments` call, per §5 of [OFFLINE_SYNC_DESIGN.md](OFFLINE_SYNC_DESIGN.md)) now routes through a second SQLite queue, `pending_payments`, sharing `SyncContext`/`syncEngine`'s poll/foreground/manual-sync machinery with the existing sales queue. Simpler status machine than sales (`PENDING`→`SYNCED`/`FAILED`, no two-stage create-then-post split) since recording a payment is a single HTTP call; reuses the backend's existing `payments.idempotency_key` column (Phase 5, previously unused by the client). See [OFFLINE_SYNC_DESIGN.md](OFFLINE_SYNC_DESIGN.md) §5 for the full design.
+
+**Exit criteria**: ✅ Reports page and Settings page verified live against the real dockerized backend (Chrome preview, logged in as `superadmin`) — Settings confirmed with a real save round-trip (Tax Registration No. persisted and re-fetched via direct API call). Offline payment queue verified end-to-end on the real Android emulator, logged in as `demo.salesman`: selected "Metro Chemical Traders" (real outstanding invoice INV-000004, balance 2053.2), entered 500, tapped Record Payment — got the "Payment queued" alert, watched the Offline sync queue row auto-advance to **Synced** with a real server-assigned number, and confirmed independently via `GET /api/v1/payments`: `PMT-000003`, amount 500.00, correctly allocated to INV-000004, `receivedById` matching the logged-in salesman. The whole enqueue→sync→server-confirm cycle worked on the first attempt, same as the original sales queue's emulator verification in §7.
+
+## Post-Phase-8 — Manual Sync Icon on Customers/Products (Mobile) ✅
+
+A newly added customer/product (via the web admin app) did not appear on an already-running mobile session: TanStack Query has no automatic refetch-on-focus wiring for React Native (that's a manual `AppState` integration step the app didn't have), and React Navigation's bottom-tab navigator keeps screens mounted once visited, so switching tabs away and back never remounted `CustomersScreen`/`ProductsScreen` to trigger a fresh fetch either. Fixed with a visible sync icon (Ionicons `sync`) next to the search box on both screens, calling the existing `useQuery`'s `refetch()` on tap; also wired `FlatList`'s `onRefresh` to the same `refetch()` so pull-to-refresh works as a second, more typical mobile gesture. **Verified live on the Android emulator** after a genuine cold app restart (force-stopped Expo Go, relaunched): the icon renders correctly next to the search field on both screens, and the lists already showed real-time data including a customer added after the previous session (`Malik Company`, `CUST-000007`).
+
+## Post-Phase-8 — Invoice Print/Email + Real Invoice Format, Edit Dialogs ✅
+
+- **Invoice Print/Email (web + mobile)**: `POST /api/v1/invoices/{id}/send-email` (`InvoiceApplicationService.sendEmail`) manually (re-)sends the invoice PDF to the customer's email and the admin notification address configured on the Settings page - deliberately separate from the automatic INVOICE_POSTED outbox event and doesn't write Notification/EmailDeliveryLog rows (a convenience resend, not the system's delivery record of truth). Web's Invoices page gets Print (fetches the PDF as an authenticated blob, opens in a new tab) and Email icon buttons per row. Mobile's History screen gets the same two actions per invoice card - Print downloads the PDF (`expo-file-system`) and hands it to the OS share sheet (`expo-sharing`), which is how this app does invoice printing without a thermal-printer hardware transport (AirPrint/AndroidPrint are both reachable from the share sheet). `CompanySettings` gained `adminNotificationEmail` (V16 migration).
+- **Real invoice format, matched against the business's actual paper "Bill Invoice"**: `InvoicePdfGenerator` now renders Salesman name, an Item Code (SKU) column, line numbers, an "Item Description" column (product name + its `description` field when one is set), Vehicle No, Ref No, a Cartage line in the totals (only shown when non-zero), and two signature lines - all absent before this pass. `Sale` gained `vehicleNo`/`referenceNo`/`cartageAmount` (V17 migration, optional per sale) - `cartageAmount` participates in `grandTotal`'s arithmetic (`subtotal - discount + tax + cartage`), so it flows through to the invoice total, the customer ledger, and outstanding balance automatically. Mobile's Cart screen gained an optional "Delivery Details" section (Vehicle No, Reference No, Cartage) that threads through the existing offline sales queue (`pending_sales` gained the same 3 columns, added via defensive `ALTER TABLE` since there's no migration framework for the on-device SQLite db). Money fields in the PDF were also cleaned up from 4 decimal places (raw `NUMERIC(19,4)` scale) to 2.
+- **Edit dialogs for Customers/Products/Warehouses/Categories (web)**: these pages had Create + Activate/Deactivate but no way to edit an existing record, even though the backend's `PUT` endpoints already existed for all four. Added "Edit" (a pencil icon for Categories, since it's a simple inline rename) per row, pre-filled from the existing record. Fixed a real bug found while building this: the Product edit dialog's Category `<Select>` silently stayed blank after `reset()` (MUI's Select needs a controlled `value`, which plain `register()` can't supply) - would have wiped a product's category on save if unnoticed. Fixed with `Controller`. Also verified editing preserves fields not shown in the dialog (a customer's assigned salesman, a warehouse's default flag) rather than nulling them out on save, since these are full-overwrite `PUT`s.
+- **Dashboard currency**: `DashboardPage.tsx` had `$` hardcoded in three places despite `defaultCurrency` being `PKR` for this business. Now reads `CompanySettings.defaultCurrency` and prefixes figures with it (e.g. "PKR 1,234.00").
+
+**Exit criteria**: ✅ All verified live against the real dockerized backend. Web: Edit dialogs for all 4 pages confirmed via direct API re-fetch after save (including the salesman/default-flag preservation and the Category Select fix); Invoices Print/Email confirmed via the real browser's stored auth token hitting both endpoints directly. A full real sale (with Vehicle No, Ref No, and Cartage) was created and posted against the live backend, its invoice PDF generated and visually confirmed to match the business's sample invoice format field-for-field, then the test sale/invoice/ledger/stock-movement rows were reverted via a guarded transaction so demo data stays clean. Mobile's Print/Email UI and the new Cart delivery-details fields are type-checked clean and wired through the same proven patterns as the rest of the app, but weren't re-verified live on the emulator in this pass due to repeated emulator instability unrelated to the code.
+
+## Phase 9 — Automated Testing, Security, Cloud Deployment
+
+- GitHub Actions CI/CD pipeline (explicitly deferred from every earlier phase).
+- Security hardening: rate limiting, secrets management review, dependency audit.
+- Cloud deployment: managed Postgres, object storage for PDFs, HTTPS, monitoring/backup.
+- End-to-end integration testing across mobile, web, and backend together.
+
+**Exit criteria**: a tagged release deploys via the pipeline to a real cloud environment and passes an end-to-end smoke test across both frontends.
+
+---
+
+## Cross-Phase Dependency / Risk Table
+
+| Later phase | Depends on (from an earlier phase) |
+|---|---|
+| Phase 5 | Phase 1's `idempotency_key`/`version` columns; Phase 2's product/inventory APIs |
+| Phase 6 | Phase 1's `client_transaction_id`/`original_created_at` columns; Phase 4 (app exists); Phase 5 (APIs exist) |
+| Phase 7 | Phase 1's `outbox_events` table; Phase 5 (invoices/payments exist to attach to) |
+| Phase 8 | Phase 5 (real transactions to notify about/report on) |
+| Phase 9 | Everything — it's the hardening/deployment pass |
+
+## Definition-of-Done Checklist (per phase)
+
+- [ ] All new/changed endpoints documented in Swagger (`/v3/api-docs`).
+- [ ] Unit tests for new business logic; integration tests for new endpoints.
+- [ ] `./mvnw test` green.
+- [ ] Flyway migrations apply cleanly on a fresh database (`docker compose down -v && up`).
+- [ ] This doc set (`docs/*.md`) updated to reflect what actually shipped, not just what was planned.
+- [ ] Explicit "what's deferred, and why" note for anything the phase's own scope didn't cover.
+
+## Explicitly Deferred (restated)
+
+- **CI/CD pipeline** → Phase 9.
+- **Cloud/managed Postgres deployment** → Phase 9. This increment's deployment target is local Docker Compose only (user's explicit decision).

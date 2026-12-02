@@ -1,0 +1,30 @@
+# Maven / Java
+backend/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node
+node_modules/
+mobile-app/.expo/
+mobile-app/dist/
+web-app/dist/
+web-app/build/
+npm-debug.log*
+
+# Env / secrets
+.env
+infrastructure/.env
+*.env.local
+
+# IDE
+.idea/workspace.xml
+.idea/tasks.xml
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+
+# Logs
+*.log

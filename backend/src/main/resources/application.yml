@@ -1,0 +1,94 @@
+spring:
+  application:
+    name: sales-backend
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate must never auto-create/alter it.
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: false
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: UTC
+  data:
+    web:
+      pageable:
+        # Default is 2000 - a client could otherwise request size=2000 and trigger a huge
+        # query/payload. 100 is generous for every paginated list screen in both frontends.
+        max-page-size: 100
+  # Phase 7: SmtpEmailSender short-circuits to a FAILED DeliveryResult when host is blank,
+  # rather than attempting a connection that can only fail - see backend/README.md for what
+  # real provider to point this at, and docs/IMPLEMENTATION_PLAN.md Phase 7 for what's been
+  # verified (an embedded GreenMail test server, not a live provider).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:true}
+
+server:
+  port: 8080
+  error:
+    include-message: never   # GlobalExceptionHandler controls the error envelope explicitly.
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  health:
+    # Without this, Boot's auto-registered MailHealthIndicator tries a real SMTP connection and
+    # drags the whole app to DOWN whenever MAIL_HOST is unset - confirmed live: /actuator/health
+    # reported DOWN with a healthy app and database, purely because of this. Whether SMTP is
+    # configured has no bearing on whether the application itself is healthy; SmtpEmailSender
+    # already handles "not configured" as a normal, non-fatal outcome (see docs/IMPLEMENTATION_PLAN.md
+    # Phase 7).
+    mail:
+      enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl-minutes: ${JWT_ACCESS_TOKEN_TTL_MINUTES:15}
+    refresh-token-ttl-days: ${JWT_REFRESH_TOKEN_TTL_DAYS:7}
+  security:
+    max-failed-login-attempts: 5
+    account-lockout-minutes: 15
+  notifications:
+    email:
+      from: ${MAIL_FROM_ADDRESS:invoices@shahbazcom.example}
+    whatsapp:
+      # Official WhatsApp Business Cloud API (Meta Graph API) - see backend/README.md and
+      # docs/IMPLEMENTATION_PLAN.md Phase 7. Blank access-token/phone-number-id means
+      # WhatsAppBusinessApiSender returns a FAILED result without ever calling Meta.
+      api-base-url: ${WHATSAPP_API_BASE_URL:https://graph.facebook.com/v20.0}
+      phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+      access-token: ${WHATSAPP_ACCESS_TOKEN:}
+  outbox:
+    processing:
+      enabled: ${OUTBOX_PROCESSING_ENABLED:true}
+      fixed-delay-ms: ${OUTBOX_PROCESSING_FIXED_DELAY_MS:10000}
+      batch-size: ${OUTBOX_PROCESSING_BATCH_SIZE:20}
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+  level:
+    com.shahbazcom.sales: INFO

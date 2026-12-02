@@ -1,0 +1,26 @@
+<!--
+  Maven only reads toolchains from ~/.m2/toolchains.xml (a repo-local file is NOT picked up
+  automatically), so this is a copy-paste template, not something Maven loads directly.
+
+  This machine has Homebrew's openjdk@21 installed keg-only (not on PATH) at the path below.
+  Without this, `./mvnw` fails fast at the `validate` phase (see pom.xml's maven-toolchains-plugin)
+  instead of silently compiling with whatever `java` happens to be on PATH (Corretto 17 / OpenJDK 26
+  on this machine, neither of which is 21).
+
+  Setup:
+    mkdir -p ~/.m2
+    cp backend/.mvn/toolchains.xml.example ~/.m2/toolchains.xml
+    # adjust the <jdkHome> path below if your JDK 21 lives elsewhere
+-->
+<toolchains>
+  <toolchain>
+    <type>jdk</type>
+    <provides>
+      <version>21</version>
+      <vendor>openjdk</vendor>
+    </provides>
+    <configuration>
+      <jdkHome>/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home</jdkHome>
+    </configuration>
+  </toolchain>
+</toolchains>

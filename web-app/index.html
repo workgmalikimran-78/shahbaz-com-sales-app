@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sales Management — Admin</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!--
+      sockjs-client (Phase 8's WebSocket notifications) references the Node-only `global`
+      identifier. esbuild's `define` option only rewrites statically-free identifiers and does
+      NOT reliably reach every scope sockjs-client references `global` from (confirmed live:
+      the pre-bundled chunk still crashed with "global is not defined" even with
+      optimizeDeps.esbuildOptions.define set in vite.config.ts) - a real runtime binding, set
+      before any bundled module executes, is the standard, reliable fix for this combination.
+    -->
+    <script>
+      window.global = window.global || window;
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
