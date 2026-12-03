@@ -37,15 +37,11 @@ public abstract class AbstractIntegrationTest {
         // deterministically mid-test. EmailSenderIntegrationTest re-enables it explicitly against
         // an embedded GreenMail server; OutboxProcessingServiceTest covers the logic via mocks.
         registry.add("app.outbox.processing.enabled", () -> "false");
-        // On GitHub Actions' 2-vCPU runners, several integration test methods have been observed
-        // failing with a flat 500 after exactly ~30s (HikariCP's default connection-acquisition
-        // timeout) - the same "Docker VM resource contention" instability this project has seen
-        // locally under constrained CPU, now also hit in CI. A smaller pool means fewer threads
-        // ever contend for a connection at once, and a longer timeout gives a transient CPU
-        // stall room to clear instead of failing the request outright.
+        // Keeps each context's own connection footprint small - not a fix for CI's real failure
+        // mode (the Postgres container itself being killed under memory pressure, addressed via
+        // the Surefire JVM heap cap in pom.xml instead), just cheap, harmless headroom.
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
-        registry.add("spring.datasource.hikari.connection-timeout", () -> "60000");
     }
 
     /**

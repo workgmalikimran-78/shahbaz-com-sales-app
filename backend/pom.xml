@@ -187,6 +187,23 @@
         </configuration>
       </plugin>
 
+      <!-- Caps the test JVM's heap so it can't crowd out system memory on a constrained CI
+           runner (GitHub Actions' ubuntu-latest: 2 vCPU/7GB) - observed live: the Testcontainers
+           Postgres container was killed mid-suite ("Connection refused" on its own port,
+           immediately after a prior "connection has been closed" warning - the container process
+           itself was gone, not merely slow), which then permanently breaks every later test in
+           the same run since there is nothing left to reconnect to. Leaving the JVM's heap
+           unbounded lets it claim however much RAM is free, starving the sibling Postgres
+           container under memory pressure instead of the JVM ever hitting its own
+           OutOfMemoryError (which would at least be visible in this log). -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>-Xmx1536m</argLine>
+        </configuration>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
