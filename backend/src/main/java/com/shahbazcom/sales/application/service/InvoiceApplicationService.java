@@ -164,12 +164,15 @@ public class InvoiceApplicationService {
         }
 
         CompanySettings settings = companySettings();
-        String body = "Dear " + invoice.getCustomer().getName() + ", please find attached invoice "
-                + invoice.getInvoiceNumber() + " for " + invoice.getTotalAmount() + ". Thank you for your business.";
         FileAttachment attachment =
                 new FileAttachment(invoice.getInvoiceNumber() + ".pdf", pdfGenerator.generate(invoice, settings), "application/pdf");
 
-        DeliveryResult result = whatsAppSender.send(whatsappNumber, body, attachment);
+        DeliveryResult result = whatsAppSender.sendInvoiceNotification(
+                whatsappNumber,
+                invoice.getCustomer().getName(),
+                invoice.getInvoiceNumber(),
+                invoice.getTotalAmount().toString(),
+                attachment);
         return new InvoiceWhatsAppResponse(whatsappNumber, result.success(), result.errorMessage());
     }
 

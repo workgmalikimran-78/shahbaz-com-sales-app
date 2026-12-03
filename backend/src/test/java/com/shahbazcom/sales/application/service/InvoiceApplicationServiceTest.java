@@ -144,13 +144,14 @@ class InvoiceApplicationServiceTest {
         when(invoiceRepository.findById(any())).thenReturn(Optional.of(invoice));
         when(companySettingsRepository.findFirstByOrderByCreatedAtAsc()).thenReturn(Optional.of(settings));
         when(pdfGenerator.generate(any(), any())).thenReturn(new byte[] {1, 2, 3});
-        when(whatsAppSender.send(eq("+923001234567"), any(), any())).thenReturn(DeliveryResult.success(null));
+        when(whatsAppSender.sendInvoiceNotification(eq("+923001234567"), any(), any(), any(), any()))
+                .thenReturn(DeliveryResult.success(null));
 
         InvoiceWhatsAppResponse result = service.sendWhatsApp(UUID.randomUUID());
 
         assertThat(result.whatsappNumber()).isEqualTo("+923001234567");
         assertThat(result.whatsappSent()).isTrue();
-        verify(whatsAppSender).send(eq("+923001234567"), any(), any());
+        verify(whatsAppSender).sendInvoiceNotification(eq("+923001234567"), any(), any(), any(), any());
     }
 
     @Test
@@ -162,7 +163,7 @@ class InvoiceApplicationServiceTest {
 
         assertThat(result.whatsappSent()).isFalse();
         assertThat(result.whatsappError()).contains("no WhatsApp number on file");
-        verify(whatsAppSender, never()).send(any(), any(), any());
+        verify(whatsAppSender, never()).sendInvoiceNotification(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -172,7 +173,7 @@ class InvoiceApplicationServiceTest {
         when(invoiceRepository.findById(any())).thenReturn(Optional.of(invoice));
         when(companySettingsRepository.findFirstByOrderByCreatedAtAsc()).thenReturn(Optional.of(settings));
         when(pdfGenerator.generate(any(), any())).thenReturn(new byte[] {1, 2, 3});
-        when(whatsAppSender.send(eq("+923001234567"), any(), any()))
+        when(whatsAppSender.sendInvoiceNotification(eq("+923001234567"), any(), any(), any(), any()))
                 .thenReturn(DeliveryResult.failure("WhatsApp API not configured"));
 
         InvoiceWhatsAppResponse result = service.sendWhatsApp(UUID.randomUUID());

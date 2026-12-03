@@ -4,7 +4,14 @@
     "strict": true,
     "paths": {
       "@/*": ["./src/*"]
-    }
+    },
+    // Lets tsc resolve the .native.ts/.web.ts platform-split files (e.g. src/offline/db.native.ts
+    // and db.web.ts) the same way Metro's bundler resolver already does - without this, a bare
+    // import of "./db" only resolves to a literal db.ts. Plain (no suffix) is tried first so
+    // packages that ship a generic file for native + a ".web" override (e.g. expo-status-bar)
+    // still type-check against their real native types, since iOS/Android are this project's
+    // actual target platforms - only files with NO plain variant (ours) fall through to .native.
+    "moduleSuffixes": ["", ".native", ".web"]
   },
   "include": ["**/*.ts", "**/*.tsx"]
 }

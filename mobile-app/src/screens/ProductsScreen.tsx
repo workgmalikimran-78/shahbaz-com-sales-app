@@ -100,7 +100,12 @@ export function ProductsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipRow}
+        contentContainerStyle={styles.chipRowContent}
+      >
         <TouchableOpacity
           style={[styles.chip, categoryId === undefined && styles.chipActive]}
           onPress={() => setCategoryId(undefined)}
@@ -181,7 +186,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  chipRow: { marginBottom: 8 },
+  chipRow: { marginBottom: 8, maxHeight: 36 },
+  chipRowContent: { alignItems: "center" },
   chip: {
     backgroundColor: "#fff",
     borderRadius: 16,

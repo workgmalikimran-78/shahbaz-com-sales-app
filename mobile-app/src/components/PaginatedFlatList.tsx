@@ -75,7 +75,7 @@ export function PaginatedFlatList<T>({
             <ActivityIndicator style={styles.footerLoader} />
           ) : !hasNextPage && items.length > 0 ? (
             <Text style={styles.endOfList}>End of list</Text>
-          ) : null
+          ) : undefined
         }
       />
     </View>

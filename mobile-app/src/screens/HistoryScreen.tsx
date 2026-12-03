@@ -237,7 +237,12 @@ export function HistoryScreen() {
 
   function chipRow<T extends string>(options: T[], selected: T, onSelect: (value: T) => void) {
     return (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipRow}
+        contentContainerStyle={styles.chipRowContent}
+      >
         {options.map((option) => (
           <TouchableOpacity
             key={option}
@@ -381,7 +386,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 8,
   },
-  chipRow: { marginBottom: 8 },
+  chipRow: { marginBottom: 8, maxHeight: 36 },
+  chipRowContent: { alignItems: "center" },
   chip: {
     backgroundColor: "#fff",
     borderRadius: 16,

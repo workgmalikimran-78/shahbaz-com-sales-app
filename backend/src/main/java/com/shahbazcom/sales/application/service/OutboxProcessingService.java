@@ -178,7 +178,12 @@ public class OutboxProcessingService {
         notification.setChannel(NotificationChannel.WHATSAPP);
         notification = notificationRepository.save(notification);
 
-        DeliveryResult result = whatsAppSender.send(payload.customerWhatsappNumber(), body, attachment);
+        DeliveryResult result = whatsAppSender.sendInvoiceNotification(
+                payload.customerWhatsappNumber(),
+                payload.customerName(),
+                payload.invoiceNumber(),
+                payload.totalAmount().toString(),
+                attachment);
 
         MessageDeliveryLog deliveryLog = new MessageDeliveryLog();
         deliveryLog.setNotification(notification);

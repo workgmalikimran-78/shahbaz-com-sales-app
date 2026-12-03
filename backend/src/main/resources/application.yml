@@ -77,10 +77,14 @@ app:
     whatsapp:
       # Official WhatsApp Business Cloud API (Meta Graph API) - see backend/README.md and
       # docs/IMPLEMENTATION_PLAN.md Phase 7. Blank access-token/phone-number-id means
-      # WhatsAppBusinessApiSender returns a FAILED result without ever calling Meta.
+      # WhatsAppBusinessApiSender returns a FAILED result without ever calling Meta. The template
+      # name/language must match a message template already approved in Meta Business Manager -
+      # see docs/WHATSAPP_TEMPLATE_SETUP.md.
       api-base-url: ${WHATSAPP_API_BASE_URL:https://graph.facebook.com/v20.0}
       phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
       access-token: ${WHATSAPP_ACCESS_TOKEN:}
+      invoice-template-name: ${WHATSAPP_INVOICE_TEMPLATE_NAME:invoice_notification}
+      invoice-template-language: ${WHATSAPP_INVOICE_TEMPLATE_LANGUAGE:en_US}
   outbox:
     processing:
       enabled: ${OUTBOX_PROCESSING_ENABLED:true}

@@ -82,12 +82,12 @@ class OutboxProcessingServiceTest {
     void sendsBothEmailAndWhatsAppWhenCustomerHasBothContactMethods() throws Exception {
         OutboxEvent event = invoicePostedEvent("customer@example.com", "15551234567");
         when(emailSender.send(any(), any(), any(), any())).thenReturn(DeliveryResult.success(null));
-        when(whatsAppSender.send(any(), any(), any())).thenReturn(DeliveryResult.success("wamid.1"));
+        when(whatsAppSender.sendInvoiceNotification(any(), any(), any(), any(), any())).thenReturn(DeliveryResult.success("wamid.1"));
 
         service.processOne(event);
 
         verify(emailSender).send(org.mockito.ArgumentMatchers.eq("customer@example.com"), any(), any(), any());
-        verify(whatsAppSender).send(org.mockito.ArgumentMatchers.eq("15551234567"), any(), any());
+        verify(whatsAppSender).sendInvoiceNotification(org.mockito.ArgumentMatchers.eq("15551234567"), any(), any(), any(), any());
         assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.SENT);
         assertThat(event.getAttempts()).isEqualTo(1);
     }
@@ -100,7 +100,7 @@ class OutboxProcessingServiceTest {
         service.processOne(event);
 
         verify(emailSender).send(any(), any(), any(), any());
-        verify(whatsAppSender, never()).send(any(), any(), any());
+        verify(whatsAppSender, never()).sendInvoiceNotification(any(), any(), any(), any(), any());
         assertThat(event.getStatus()).isEqualTo(OutboxEventStatus.SENT);
     }
 
@@ -135,7 +135,7 @@ class OutboxProcessingServiceTest {
     @Test
     void whatsAppDeliveryLogRecordsTheDestinationNumberAndProviderMessageId() throws Exception {
         OutboxEvent event = invoicePostedEvent(null, "15551234567");
-        when(whatsAppSender.send(any(), any(), any())).thenReturn(DeliveryResult.success("wamid.xyz"));
+        when(whatsAppSender.sendInvoiceNotification(any(), any(), any(), any(), any())).thenReturn(DeliveryResult.success("wamid.xyz"));
 
         service.processOne(event);
 

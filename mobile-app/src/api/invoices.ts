@@ -1,4 +1,7 @@
-import * as FileSystem from "expo-file-system";
+// expo-file-system's root import no longer exposes the legacy function API (writeAsStringAsync/
+// cacheDirectory/EncodingType) as of SDK 54 (expo-file-system v19) - the /legacy subpath keeps it
+// working unchanged, with no behavior change.
+import * as FileSystem from "expo-file-system/legacy";
 import { apiClient } from "./client";
 import type { InvoiceEmailResult, InvoiceResponse, InvoiceWhatsAppResult, Page } from "./types";
 
