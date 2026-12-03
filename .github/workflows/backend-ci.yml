@@ -29,4 +29,10 @@ jobs:
           cache-dependency-path: backend/pom.xml
 
       - name: Run tests (unit + Testcontainers integration)
+        # Ryuk (Testcontainers' cleanup sidecar) has been observed killing the shared Postgres
+        # container mid-suite on this runner image for reasons not yet pinned down - disabling it
+        # is also just standard practice for ephemeral CI runners, since the whole VM is destroyed
+        # after the job regardless of whether containers were explicitly stopped.
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: ./mvnw -B test
