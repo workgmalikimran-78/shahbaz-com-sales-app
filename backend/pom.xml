@@ -33,6 +33,11 @@
       <artifactId>spring-boot-starter-security</artifactId>
     </dependency>
     <dependency>
+      <groupId>com.bucket4j</groupId>
+      <artifactId>bucket4j_jdk17-core</artifactId>
+      <version>8.19.0</version>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-data-jpa</artifactId>
     </dependency>
@@ -240,6 +245,25 @@
               <version>21</version>
             </jdk>
           </toolchains>
+        </configuration>
+      </plugin>
+
+      <!-- Deliberately NOT bound to any lifecycle phase (no <executions>) - this is a first-ever
+           scan of this codebase, and binding it to `mvn test`/`package` would make every local
+           build slow and block on an inevitable first-scan backlog of findings that need triage,
+           not an immediate hard gate. CI invokes it explicitly as its own step
+           (`./mvnw org.owasp:dependency-check-maven:check`), report-only
+           (failBuildOnCVSS above the max possible score of 10 means it never fails the build) -
+           tighten this once the initial findings are triaged. -->
+      <plugin>
+        <groupId>org.owasp</groupId>
+        <artifactId>dependency-check-maven</artifactId>
+        <version>13.0.0</version>
+        <configuration>
+          <failBuildOnCVSS>11</failBuildOnCVSS>
+          <formats>
+            <format>HTML</format>
+          </formats>
         </configuration>
       </plugin>
     </plugins>

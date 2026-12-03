@@ -36,3 +36,16 @@ jobs:
         env:
           TESTCONTAINERS_RYUK_DISABLED: "true"
         run: ./mvnw -B test
+
+      - name: Dependency vulnerability scan (report-only)
+        # Not bound to the default lifecycle (see pom.xml) - run explicitly here. Report-only for
+        # now (failBuildOnCVSS=11, above the max possible score) until the first-scan backlog of
+        # findings is triaged.
+        run: ./mvnw -B org.owasp:dependency-check-maven:check
+
+      - name: Upload dependency-check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check-report
+          path: backend/target/dependency-check-report.html

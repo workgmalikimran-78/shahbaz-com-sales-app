@@ -35,6 +35,9 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_ACCESS_TOKEN_TTL_MINUTES: ${JWT_ACCESS_TOKEN_TTL_MINUTES}
       JWT_REFRESH_TOKEN_TTL_DAYS: ${JWT_REFRESH_TOKEN_TTL_DAYS}
+      # Default "*" keeps local/docker-compose usage unrestricted - set to the deployed web-app's
+      # real origin(s) for any environment reachable from the internet (e.g. Cloud Run).
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-*}
       # All optional - omitted/blank means SmtpEmailSender/WhatsAppBusinessApiSender report
       # "not configured" rather than failing, see backend/README.md "Notifications (Phase 7)".
       MAIL_HOST: ${MAIL_HOST:-}

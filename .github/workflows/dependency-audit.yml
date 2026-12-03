@@ -1,0 +1,44 @@
+name: Dependency and Secret Audit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # No backlog problem the way CVE databases have on a first scan, and a leaked secret is
+      # worse than a dependency CVE - this one blocks the build from day one.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  frontend-audit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [web-app, mobile-app]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+
+      - run: npm ci
+
+      # Report-only for now (first-ever scan, Expo/RN's transitive tree especially tends to carry
+      # a deep pre-existing backlog) - non-blocking until triaged.
+      - name: npm audit (report-only)
+        continue-on-error: true
+        run: npm audit --audit-level=high
