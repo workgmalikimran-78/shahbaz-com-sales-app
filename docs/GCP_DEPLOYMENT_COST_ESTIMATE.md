@@ -47,6 +47,49 @@ system continuously.
 cost from $30.15 down to ~$23 (1-year commit) or ~$15 (3-year commit) for the vCPU portion alone.
 Worth doing only once usage is stable and the deployment is confirmed to be staying — not upfront.
 
+## Backup and disaster recovery
+
+Not optional for a system of record for real sales/invoicing data — this is what protects the
+business if the database is ever corrupted, a bad migration runs, or someone fat-fingers a delete.
+
+**Automated daily backups + point-in-time recovery (recommended baseline, same zone/region as the
+primary instance)**:
+- Backup storage costs **~$0.08-0.11 per GiB-month** of actual backup data retained — separate
+  from the live database's own storage.
+- Point-in-time recovery (restore to any specific minute, not just the last daily snapshot) is
+  included at no extra charge for a 7-day window on Cloud SQL Enterprise edition (35 days on
+  Enterprise Plus, a pricier edition not otherwise needed here).
+- For this app's realistic size (10GB live database, moderate daily change volume from posting
+  sales/invoices/payments), 7 days of retained backups realistically lands around **$2-5/month** —
+  small, but a real line item, not zero.
+- **This protects against**: accidental data deletion/corruption, a bad deploy, a bug that
+  corrupts rows — restorable to any point in the last 7 days. It does **not** protect against an
+  entire GCP region going down, since both the primary instance and its backups live in the same
+  region by default.
+
+**Cross-region disaster recovery (optional, only worth it if the business cannot tolerate the
+primary GCP region being unreachable for hours)**:
+- *Cross-region backups*: replicate backup snapshots to a second region. Same per-GB backup rate
+  as above, plus cross-region data transfer for the replication itself — call it roughly
+  **another $2-5/month** at this database's size, i.e. backups effectively double to ~$5-10/month
+  total. Restoring still means spinning up a new instance from a backup (minutes of downtime, not
+  instant failover).
+- *Cross-region read replica, promotable to primary on failover*: a second, continuously-running
+  Cloud SQL instance in another region, kept in sync in real time. This is effectively a **second
+  full database instance cost** (~$50/month more at the recommended `db-custom-1-3840` tier) in
+  exchange for near-instant failover instead of a restore-from-backup. For a single SME business
+  running day-to-day sales operations (not a service with contractual uptime SLAs to customers),
+  this is very likely overkill to start — the cheaper cross-region-backups option, or even just
+  the same-region automated backups, is a reasonable starting posture.
+
+**Cheap do-it-yourself supplement worth considering regardless**: a scheduled `pg_dump` (e.g. a
+nightly cron job or Cloud Scheduler + Cloud Run job) exporting to a Cloud Storage bucket in
+Coldline or Archive storage class costs **$0.0044-0.0012 per GiB-month** — a few cents a month for
+this database's size. This is not a substitute for Cloud SQL's own point-in-time recovery (a plain
+SQL dump can't restore to an arbitrary minute), but it is an extremely cheap, simple, provider-
+independent extra copy of the data that survives even a full Cloud SQL account/project-level
+incident, not just a region outage.
+
 ## Cloud Run (backend + web app): likely near-zero for this traffic level
 
 Cloud Run's **free tier is generous and pools across all services in a project**: 180,000
@@ -88,19 +131,21 @@ This is a genuine cost/latency tradeoff to decide deliberately, not a default to
 
 ## Total estimated monthly cost
 
-| Scenario | Cloud SQL | Cloud Run | Other | **Total** |
-|---|---|---|---|---|
-| **Lean** (recommended starting point): dedicated-core DB, no HA, Cloud Run scale-to-zero | ~$51 | ~$0 | ~$1 | **~$52/month** |
-| **Resilient**: dedicated-core DB with HA, backend always-warm (`min-instances=1`) | ~$100 | ~$52 | ~$1 | **~$153/month** |
-| **Minimum viable** (dev/staging only, not for real business data): shared-core DB, scale-to-zero | ~$28 | ~$0 | ~$1 | **~$29/month** |
+| Scenario | Cloud SQL | Backups | Cloud Run | Other | **Total** |
+|---|---|---|---|---|---|
+| **Lean** (recommended starting point): dedicated-core DB, no HA, same-region backups, Cloud Run scale-to-zero | ~$51 | ~$3 | ~$0 | ~$1 | **~$55/month** |
+| **Resilient**: dedicated-core DB with HA, cross-region backups, backend always-warm (`min-instances=1`) | ~$100 | ~$8 | ~$52 | ~$1 | **~$161/month** |
+| **Minimum viable** (dev/staging only, not for real business data): shared-core DB, same-region backups, scale-to-zero | ~$28 | ~$1 | ~$0 | ~$1 | **~$30/month** |
 
 ## Recommendation
 
-Start with the **Lean** scenario (~$52/month): a dedicated-core Cloud SQL instance (real production
-SLA, appropriate for actual sales/invoicing data) without HA, and Cloud Run left at its default
-scale-to-zero behavior. At this business's realistic traffic level, that keeps Cloud Run itself
-essentially free and makes Cloud SQL the only real line item. Revisit HA and `min-instances=1`
-later if/when uptime or cold-start complaints make it worth the roughly 3x cost increase.
+Start with the **Lean** scenario (~$55/month): a dedicated-core Cloud SQL instance (real production
+SLA, appropriate for actual sales/invoicing data) without HA, same-region automated backups with
+7-day point-in-time recovery, and Cloud Run left at its default scale-to-zero behavior. At this
+business's realistic traffic level, that keeps Cloud Run itself essentially free and makes Cloud
+SQL plus its backups the only real line items. Revisit HA, cross-region DR, and `min-instances=1`
+later if/when uptime, disaster-recovery, or cold-start requirements justify the roughly 3x cost
+increase.
 
 ## What is not included in this estimate
 
