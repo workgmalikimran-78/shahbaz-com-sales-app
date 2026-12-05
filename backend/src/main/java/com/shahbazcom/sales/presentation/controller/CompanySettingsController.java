@@ -34,7 +34,8 @@ public class CompanySettingsController {
     public CompanySettingsResponse update(@Valid @RequestBody UpdateCompanySettingsRequest request) {
         CompanySettings settings = companySettingsApplicationService.update(
                 request.companyName(),
-                request.address(),
+                request.headOfficeAddress(),
+                request.factoryAddress(),
                 request.taxRegistrationNo(),
                 request.defaultCurrency(),
                 request.invoicePrefix(),

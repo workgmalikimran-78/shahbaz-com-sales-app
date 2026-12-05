@@ -4,7 +4,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import PrintIcon from "@mui/icons-material/Print";
 import EmailIcon from "@mui/icons-material/Email";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
-import { Alert, Box, Chip, IconButton, Snackbar, Stack, Tooltip, Typography } from "@mui/material";
+import { Alert, Box, Card, Chip, IconButton, Snackbar, Stack, Tooltip, Typography } from "@mui/material";
 import { getInvoicePdfBlobUrl, listInvoices, sendInvoiceEmail, sendInvoiceWhatsApp } from "../api/invoices";
 import { extractErrorMessage } from "../api/client";
 import type { Invoice } from "../api/types";
@@ -122,7 +122,7 @@ export function InvoicesPage() {
           management view, not an entry point.
         </Typography>
       </Stack>
-      <Box sx={{ height: 560 }}>
+      <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
           columns={columns}
@@ -136,8 +136,9 @@ export function InvoicesPage() {
           }}
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
+          sx={{ border: "none" }}
         />
-      </Box>
+      </Card>
       <Snackbar open={toast !== null} autoHideDuration={6000} onClose={() => setToast(null)}>
         {toast ? (
           <Alert severity={toast.severity} onClose={() => setToast(null)} sx={{ width: "100%" }}>

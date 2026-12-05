@@ -5,6 +5,7 @@ import {
   Alert,
   Box,
   Button,
+  Card,
   Checkbox,
   Chip,
   Dialog,
@@ -125,7 +126,7 @@ export function CustomersPage() {
           label="Outstanding balance only"
         />
       </Stack>
-      <Box sx={{ height: 560 }}>
+      <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
           columns={columns}
@@ -139,8 +140,9 @@ export function CustomersPage() {
           }}
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
+          sx={{ border: "none" }}
         />
-      </Box>
+      </Card>
       <CreateCustomerDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}

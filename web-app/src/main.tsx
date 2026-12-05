@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider, CssBaseline } from "@mui/material";
@@ -6,7 +6,8 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { AuthProvider } from "./auth/AuthContext";
 import { NotificationsProvider } from "./notifications/NotificationsContext";
-import { theme } from "./theme";
+import { ThemeModeProvider, useThemeMode } from "./theme/ThemeModeContext";
+import { getAppTheme } from "./theme";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,8 +18,11 @@ const queryClient = new QueryClient({
   },
 });
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
+function ThemedApp() {
+  const { mode } = useThemeMode();
+  const theme = useMemo(() => getAppTheme(mode), [mode]);
+
+  return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
@@ -31,5 +35,13 @@ createRoot(document.getElementById("root")!).render(
         </BrowserRouter>
       </QueryClientProvider>
     </ThemeProvider>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ThemeModeProvider>
+      <ThemedApp />
+    </ThemeModeProvider>
   </StrictMode>,
 );

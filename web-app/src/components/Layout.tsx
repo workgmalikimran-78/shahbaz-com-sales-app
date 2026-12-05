@@ -5,6 +5,7 @@ import {
   Avatar,
   Badge,
   Box,
+  Chip,
   Divider,
   Drawer,
   IconButton,
@@ -20,6 +21,7 @@ import {
   Tooltip,
   Typography,
 } from "@mui/material";
+import HubIcon from "@mui/icons-material/Hub";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import PeopleIcon from "@mui/icons-material/People";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
@@ -32,8 +34,11 @@ import PaymentsIcon from "@mui/icons-material/Payments";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import SettingsIcon from "@mui/icons-material/Settings";
 import NotificationsIcon from "@mui/icons-material/Notifications";
+import LightModeIcon from "@mui/icons-material/LightMode";
+import DarkModeIcon from "@mui/icons-material/DarkMode";
 import { useAuth } from "../auth/AuthContext";
 import { useNotifications } from "../notifications/NotificationsContext";
+import { useThemeMode } from "../theme/ThemeModeContext";
 
 const DRAWER_WIDTH = 240;
 
@@ -55,9 +60,23 @@ const ADMIN_NAV_ITEMS = [
   { to: "/settings", label: "Settings", icon: <SettingsIcon /> },
 ];
 
+const navItemSx = {
+  borderRadius: 2,
+  mx: 1,
+  mb: 0.5,
+  "&.active": {
+    backgroundColor: "rgba(139, 92, 246, 0.16)",
+    borderLeft: "3px solid",
+    borderLeftColor: "primary.main",
+    "& .MuiListItemIcon-root": { color: "primary.main" },
+    "& .MuiListItemText-primary": { color: "primary.main", fontWeight: 600 },
+  },
+};
+
 export function Layout() {
   const { user, logout, hasRole } = useAuth();
   const { notifications, unreadCount, isConnected, markAllRead } = useNotifications();
+  const { mode, toggleMode } = useThemeMode();
   const navigate = useNavigate();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [notificationsAnchor, setNotificationsAnchor] = useState<HTMLElement | null>(null);
@@ -77,12 +96,29 @@ export function Layout() {
 
   return (
     <Box sx={{ display: "flex" }}>
-      <AppBar position="fixed" sx={{ zIndex: (t) => t.zIndex.drawer + 1 }}>
+      <AppBar
+        position="fixed"
+        elevation={0}
+        sx={{ zIndex: (t) => t.zIndex.drawer + 1, borderBottom: "1px solid rgba(139, 92, 246, 0.15)" }}
+      >
         <Toolbar sx={{ display: "flex", justifyContent: "space-between" }}>
-          <Typography variant="h6" noWrap>
-            Sales Management — Admin
-          </Typography>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+            <Typography variant="h6" noWrap>
+              Sales Management — Admin
+            </Typography>
+            <Chip
+              size="small"
+              label={isConnected ? "Live" : "Offline"}
+              color={isConnected ? "success" : "default"}
+              sx={{ fontWeight: 600, height: 22 }}
+            />
+          </Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Tooltip title={mode === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+              <IconButton onClick={toggleMode} color="inherit">
+                {mode === "dark" ? <LightModeIcon /> : <DarkModeIcon />}
+              </IconButton>
+            </Tooltip>
             <Tooltip title={isConnected ? "Live notifications connected" : "Live notifications disconnected"}>
               <IconButton onClick={openNotifications} color="inherit">
                 <Badge badgeContent={unreadCount} color="error" max={99}>
@@ -91,7 +127,9 @@ export function Layout() {
               </IconButton>
             </Tooltip>
             <IconButton onClick={(e) => setMenuAnchor(e.currentTarget)} color="inherit">
-              <Avatar sx={{ width: 32, height: 32 }}>{user?.fullName.charAt(0) ?? "?"}</Avatar>
+              <Avatar sx={{ width: 32, height: 32, bgcolor: "primary.main" }}>
+                {user?.fullName.charAt(0) ?? "?"}
+              </Avatar>
             </IconButton>
           </Box>
           <Popover
@@ -130,21 +168,54 @@ export function Layout() {
         sx={{
           width: DRAWER_WIDTH,
           flexShrink: 0,
-          [`& .MuiDrawer-paper`]: { width: DRAWER_WIDTH, boxSizing: "border-box" },
+          [`& .MuiDrawer-paper`]: {
+            width: DRAWER_WIDTH,
+            boxSizing: "border-box",
+            borderRight: "1px solid rgba(139, 92, 246, 0.15)",
+          },
         }}
       >
-        <Toolbar />
-        <List>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2.5, py: 2.5 }}>
+          <Box
+            sx={{
+              width: 36,
+              height: 36,
+              borderRadius: 2,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "linear-gradient(135deg, #8B5CF6, #22D3EE)",
+            }}
+          >
+            <HubIcon sx={{ color: "#0B0E17", fontSize: 20 }} />
+          </Box>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+              Sales Mgmt
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Enterprise
+            </Typography>
+          </Box>
+        </Box>
+        <Divider sx={{ borderColor: "rgba(139, 92, 246, 0.15)" }} />
+        <List sx={{ pt: 1 }}>
           {NAV_ITEMS.map((item) => (
-            <ListItemButton key={item.to} component={NavLink} to={item.to} end={item.to === "/"}>
+            <ListItemButton
+              key={item.to}
+              component={NavLink}
+              to={item.to}
+              end={item.to === "/"}
+              sx={navItemSx}
+            >
               <ListItemIcon>{item.icon}</ListItemIcon>
               <ListItemText primary={item.label} />
             </ListItemButton>
           ))}
-          {isAdmin && <Divider sx={{ my: 1 }} />}
+          {isAdmin && <Divider sx={{ my: 1, borderColor: "rgba(139, 92, 246, 0.15)" }} />}
           {isAdmin &&
             ADMIN_NAV_ITEMS.map((item) => (
-              <ListItemButton key={item.to} component={NavLink} to={item.to}>
+              <ListItemButton key={item.to} component={NavLink} to={item.to} sx={navItemSx}>
                 <ListItemIcon>{item.icon}</ListItemIcon>
                 <ListItemText primary={item.label} />
               </ListItemButton>

@@ -31,7 +31,8 @@ export function SettingsPage() {
     if (data) {
       reset({
         companyName: data.companyName,
-        address: data.address ?? "",
+        headOfficeAddress: data.headOfficeAddress ?? "",
+        factoryAddress: data.factoryAddress ?? "",
         taxRegistrationNo: data.taxRegistrationNo ?? "",
         defaultCurrency: data.defaultCurrency,
         invoicePrefix: data.invoicePrefix,
@@ -117,7 +118,22 @@ export function SettingsPage() {
             fullWidth
             {...register("companyName", { required: true })}
           />
-          <TextField label="Address" fullWidth multiline rows={2} {...register("address")} />
+          <TextField
+            label="Head Office Address"
+            fullWidth
+            multiline
+            rows={2}
+            helperText="Shown on invoices as the company's main trading address"
+            {...register("headOfficeAddress")}
+          />
+          <TextField
+            label="Factory Address"
+            fullWidth
+            multiline
+            rows={2}
+            helperText="Shown on invoices separately from the head office address"
+            {...register("factoryAddress")}
+          />
           <TextField label="Tax Registration No." fullWidth {...register("taxRegistrationNo")} />
           <TextField
             label="Default Currency"

@@ -2,13 +2,21 @@ package com.shahbazcom.sales.application.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.shahbazcom.sales.application.exception.DuplicateResourceException;
+import com.shahbazcom.sales.application.exception.ResourceNotFoundException;
 import com.shahbazcom.sales.application.exception.UserNotFoundException;
+import com.shahbazcom.sales.application.exception.WeakPasswordException;
+import com.shahbazcom.sales.domain.model.Role;
 import com.shahbazcom.sales.domain.model.User;
 import com.shahbazcom.sales.domain.model.enums.UserStatus;
+import com.shahbazcom.sales.domain.repository.RoleRepository;
 import com.shahbazcom.sales.domain.repository.UserRepository;
+import com.shahbazcom.sales.domain.service.PasswordPolicy;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,12 +28,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class UserProfileApplicationServiceTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private RoleRepository roleRepository;
+    @Mock private PasswordPolicy passwordPolicy;
 
     private UserProfileApplicationService service;
 
     @BeforeEach
     void setUp() {
-        service = new UserProfileApplicationService(userRepository);
+        service = new UserProfileApplicationService(userRepository, roleRepository, passwordPolicy);
     }
 
     @Test
@@ -76,5 +86,67 @@ class UserProfileApplicationServiceTest {
 
         assertThat(result.getFullName()).isEqualTo("New Name");
         assertThat(result.getPhone()).isEqualTo("+1234567890");
+    }
+
+    @Test
+    void createSavesAUserWithHashedPasswordAndResolvedRoles() {
+        Role salesmanRole = new Role();
+        salesmanRole.setCode("SALESMAN");
+        when(userRepository.existsByUsername("jdoe")).thenReturn(false);
+        when(userRepository.existsByEmail("jdoe@example.com")).thenReturn(false);
+        when(passwordPolicy.isComplexEnough("Password123")).thenReturn(true);
+        when(passwordPolicy.hash("Password123")).thenReturn("hashed-password");
+        when(roleRepository.findByCode("SALESMAN")).thenReturn(Optional.of(salesmanRole));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        User result = service.create(new CreateUserCommand(
+                "jdoe", "jdoe@example.com", "+1234567890", "Jane Doe", "Password123", Set.of("SALESMAN")));
+
+        assertThat(result.getUsername()).isEqualTo("jdoe");
+        assertThat(result.getPasswordHash()).isEqualTo("hashed-password");
+        assertThat(result.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        assertThat(result.getRoles()).containsExactly(salesmanRole);
+    }
+
+    @Test
+    void createRejectsADuplicateUsername() {
+        when(userRepository.existsByUsername("jdoe")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                        new CreateUserCommand("jdoe", "jdoe@example.com", null, "Jane Doe", "Password123", Set.of("SALESMAN"))))
+                .isInstanceOf(DuplicateResourceException.class);
+    }
+
+    @Test
+    void createRejectsADuplicateEmail() {
+        when(userRepository.existsByUsername("jdoe")).thenReturn(false);
+        when(userRepository.existsByEmail("jdoe@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> service.create(
+                        new CreateUserCommand("jdoe", "jdoe@example.com", null, "Jane Doe", "Password123", Set.of("SALESMAN"))))
+                .isInstanceOf(DuplicateResourceException.class);
+    }
+
+    @Test
+    void createRejectsAWeakPassword() {
+        when(userRepository.existsByUsername("jdoe")).thenReturn(false);
+        when(userRepository.existsByEmail("jdoe@example.com")).thenReturn(false);
+        when(passwordPolicy.isComplexEnough("weak")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(
+                        new CreateUserCommand("jdoe", "jdoe@example.com", null, "Jane Doe", "weak", Set.of("SALESMAN"))))
+                .isInstanceOf(WeakPasswordException.class);
+    }
+
+    @Test
+    void createRejectsAnUnknownRoleCode() {
+        when(userRepository.existsByUsername("jdoe")).thenReturn(false);
+        when(userRepository.existsByEmail("jdoe@example.com")).thenReturn(false);
+        when(passwordPolicy.isComplexEnough("Password123")).thenReturn(true);
+        when(roleRepository.findByCode("NOT_A_ROLE")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.create(new CreateUserCommand(
+                        "jdoe", "jdoe@example.com", null, "Jane Doe", "Password123", Set.of("NOT_A_ROLE"))))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

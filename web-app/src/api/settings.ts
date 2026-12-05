@@ -3,7 +3,8 @@ import type { CompanySettings } from "./types";
 
 export interface UpdateCompanySettingsRequest {
   companyName: string;
-  address?: string;
+  headOfficeAddress?: string;
+  factoryAddress?: string;
   taxRegistrationNo?: string;
   defaultCurrency: string;
   invoicePrefix: string;

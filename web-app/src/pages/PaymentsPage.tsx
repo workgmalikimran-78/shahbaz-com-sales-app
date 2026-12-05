@@ -4,6 +4,7 @@ import { DataGrid, type GridColDef, type GridRowParams } from "@mui/x-data-grid"
 import {
   Autocomplete,
   Box,
+  Card,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -196,7 +197,7 @@ export function PaymentsPage() {
         )}
       </Stack>
 
-      <Box sx={{ height: 560 }}>
+      <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
           columns={columns}
@@ -210,6 +211,7 @@ export function PaymentsPage() {
           }}
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
+          sx={{ border: "none" }}
           onRowClick={(params: GridRowParams<Payment>) => setSelectedPayment(params.row)}
           slots={{
             noRowsOverlay: () => (
@@ -221,7 +223,7 @@ export function PaymentsPage() {
             ),
           }}
         />
-      </Box>
+      </Card>
       <Dialog open={selectedPayment !== null} onClose={() => setSelectedPayment(null)} maxWidth="sm" fullWidth>
         <DialogTitle>Allocations for {selectedPayment?.paymentNumber ?? "this payment"}</DialogTitle>
         <DialogContent>

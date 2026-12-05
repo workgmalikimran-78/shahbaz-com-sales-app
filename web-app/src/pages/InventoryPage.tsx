@@ -5,6 +5,7 @@ import {
   Alert,
   Box,
   Button,
+  Card,
   Checkbox,
   Dialog,
   DialogActions,
@@ -50,7 +51,7 @@ export function InventoryPage() {
           Adjust Stock
         </Button>
       </Stack>
-      <Box sx={{ height: 560 }}>
+      <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
           columns={columns}
@@ -64,8 +65,9 @@ export function InventoryPage() {
           }}
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
+          sx={{ border: "none" }}
         />
-      </Box>
+      </Card>
       <StockAdjustmentDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}

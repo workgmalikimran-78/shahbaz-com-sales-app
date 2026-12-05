@@ -54,7 +54,8 @@ class CompanySettingsApplicationServiceTest {
 
         CompanySettings result = service.update(
                 "New Name",
-                "New Address",
+                "New Head Office Address",
+                "New Factory Address",
                 "TAX-1",
                 "PKR",
                 "ZI-INV",
@@ -63,7 +64,8 @@ class CompanySettingsApplicationServiceTest {
 
         assertThat(result).isSameAs(existing);
         assertThat(result.getCompanyName()).isEqualTo("New Name");
-        assertThat(result.getAddress()).isEqualTo("New Address");
+        assertThat(result.getHeadOfficeAddress()).isEqualTo("New Head Office Address");
+        assertThat(result.getFactoryAddress()).isEqualTo("New Factory Address");
         assertThat(result.getTaxRegistrationNo()).isEqualTo("TAX-1");
         assertThat(result.getDefaultCurrency()).isEqualTo("PKR");
         assertThat(result.getInvoicePrefix()).isEqualTo("ZI-INV");

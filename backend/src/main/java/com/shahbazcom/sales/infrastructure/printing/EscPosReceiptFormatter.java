@@ -50,8 +50,14 @@ public class EscPosReceiptFormatter {
             out.write(BOLD_ON);
             writeLine(out, settings.getCompanyName());
             out.write(BOLD_OFF);
-            if (settings.getAddress() != null) {
-                writeLine(out, settings.getAddress());
+            // One line only - this is a narrow thermal receipt, not the full invoice PDF (which
+            // shows both addresses on their own lines). Head office takes priority since that's
+            // where the business actually trades from; factory is a fallback when only that's set.
+            String receiptAddress = settings.getHeadOfficeAddress() != null && !settings.getHeadOfficeAddress().isBlank()
+                    ? settings.getHeadOfficeAddress()
+                    : settings.getFactoryAddress();
+            if (receiptAddress != null && !receiptAddress.isBlank()) {
+                writeLine(out, receiptAddress);
             }
             writeLine(out, divider(width.columns));
 

@@ -32,8 +32,18 @@ public class CompanySettings extends Auditable {
     @Column(name = "company_name", nullable = false, length = 200)
     private String companyName;
 
+    /** @deprecated superseded by {@link #headOfficeAddress}/{@link #factoryAddress} (V20) - kept
+     * for backward-compatible reads only, no longer written by the Settings UI or rendered on
+     * invoices. */
+    @Deprecated
     @Column(length = 500)
     private String address;
+
+    @Column(name = "head_office_address", length = 500)
+    private String headOfficeAddress;
+
+    @Column(name = "factory_address", length = 500)
+    private String factoryAddress;
 
     @Column(name = "tax_registration_no", length = 100)
     private String taxRegistrationNo;

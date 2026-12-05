@@ -7,7 +7,8 @@ import jakarta.validation.constraints.Size;
 
 public record UpdateCompanySettingsRequest(
         @NotBlank String companyName,
-        String address,
+        String headOfficeAddress,
+        String factoryAddress,
         String taxRegistrationNo,
         @NotBlank String defaultCurrency,
         @NotBlank String invoicePrefix,

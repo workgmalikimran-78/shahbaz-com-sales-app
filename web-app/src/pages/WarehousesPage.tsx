@@ -5,6 +5,7 @@ import {
   Alert,
   Box,
   Button,
+  Card,
   Checkbox,
   Chip,
   Dialog,
@@ -86,9 +87,15 @@ export function WarehousesPage() {
           New Warehouse
         </Button>
       </Stack>
-      <Box sx={{ height: 500 }}>
-        <DataGrid rows={warehouses ?? []} columns={columns} loading={isLoading} disableRowSelectionOnClick />
-      </Box>
+      <Card sx={{ height: 500, p: 1 }}>
+        <DataGrid
+          rows={warehouses ?? []}
+          columns={columns}
+          loading={isLoading}
+          disableRowSelectionOnClick
+          sx={{ border: "none" }}
+        />
+      </Card>
       <CreateWarehouseDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}

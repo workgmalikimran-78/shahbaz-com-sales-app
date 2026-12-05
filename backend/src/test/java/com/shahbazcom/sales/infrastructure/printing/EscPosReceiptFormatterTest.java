@@ -40,7 +40,7 @@ class EscPosReceiptFormatterTest {
 
         assertThat(text).contains("INV-000042");
         assertThat(text).contains("Corner Store");
-        assertThat(text).contains("Bottled Water");
+        assertThat(text).contains("Test Product 0");
         assertThat(text).contains("TOTAL");
         assertThat(text).contains("11.00");
     }

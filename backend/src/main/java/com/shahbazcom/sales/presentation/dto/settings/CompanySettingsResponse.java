@@ -5,7 +5,8 @@ import java.util.UUID;
 public record CompanySettingsResponse(
         UUID id,
         String companyName,
-        String address,
+        String headOfficeAddress,
+        String factoryAddress,
         String taxRegistrationNo,
         String defaultCurrency,
         String invoicePrefix,

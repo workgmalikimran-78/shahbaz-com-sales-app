@@ -29,7 +29,8 @@ public class CompanySettingsApplicationService {
     @Transactional
     public CompanySettings update(
             String companyName,
-            String address,
+            String headOfficeAddress,
+            String factoryAddress,
             String taxRegistrationNo,
             String defaultCurrency,
             String invoicePrefix,
@@ -37,7 +38,8 @@ public class CompanySettingsApplicationService {
             String adminNotificationEmail) {
         CompanySettings settings = get();
         settings.setCompanyName(companyName);
-        settings.setAddress(address);
+        settings.setHeadOfficeAddress(headOfficeAddress);
+        settings.setFactoryAddress(factoryAddress);
         settings.setTaxRegistrationNo(taxRegistrationNo);
         settings.setDefaultCurrency(defaultCurrency);
         settings.setInvoicePrefix(invoicePrefix);

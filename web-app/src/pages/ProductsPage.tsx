@@ -5,6 +5,7 @@ import {
   Alert,
   Box,
   Button,
+  Card,
   Checkbox,
   Chip,
   Dialog,
@@ -160,7 +161,7 @@ export function ProductsPage() {
           label="In stock only"
         />
       </Stack>
-      <Box sx={{ height: 560 }}>
+      <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
           columns={columns}
@@ -177,8 +178,9 @@ export function ProductsPage() {
           sortModel={sortModel}
           onSortModelChange={setSortModel}
           disableRowSelectionOnClick
+          sx={{ border: "none" }}
         />
-      </Box>
+      </Card>
       <CreateProductDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}

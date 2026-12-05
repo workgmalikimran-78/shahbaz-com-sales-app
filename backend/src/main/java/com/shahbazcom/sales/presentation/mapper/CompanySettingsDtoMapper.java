@@ -11,7 +11,8 @@ public final class CompanySettingsDtoMapper {
         return new CompanySettingsResponse(
                 settings.getId(),
                 settings.getCompanyName(),
-                settings.getAddress(),
+                settings.getHeadOfficeAddress(),
+                settings.getFactoryAddress(),
                 settings.getTaxRegistrationNo(),
                 settings.getDefaultCurrency(),
                 settings.getInvoicePrefix(),

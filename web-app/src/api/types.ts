@@ -96,7 +96,8 @@ export interface Warehouse {
 export interface CompanySettings {
   id: string;
   companyName: string;
-  address: string | null;
+  headOfficeAddress: string | null;
+  factoryAddress: string | null;
   taxRegistrationNo: string | null;
   defaultCurrency: string;
   invoicePrefix: string;
