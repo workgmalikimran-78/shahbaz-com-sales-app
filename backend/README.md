@@ -2,6 +2,8 @@
 
 Spring Boot 3 (Java 21) REST API — Phase 1: foundation, full baseline database schema (Flyway), authentication & RBAC. See [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and [../docs/DATABASE_DESIGN.md](../docs/DATABASE_DESIGN.md) for design rationale.
 
+This is deployed on Google Cloud Run — see [../docs/GCP_DEPLOYMENT.md](../docs/GCP_DEPLOYMENT.md) for the live infrastructure and how to ship a code change to it.
+
 ## JDK 21 pinning (read this first)
 
 This machine's `java`/`mvn` on `PATH` resolve to Corretto 17 / OpenJDK 26, **not** 21. The build is configured to fail fast rather than silently compile against the wrong JDK:
