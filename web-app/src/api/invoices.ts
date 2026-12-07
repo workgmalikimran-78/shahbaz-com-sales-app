@@ -1,8 +1,18 @@
 import { apiClient } from "./client";
 import type { Invoice, InvoiceEmailResult, InvoiceWhatsAppResult, Page } from "./types";
 
-export async function listInvoices(page: number, size: number): Promise<Page<Invoice>> {
-  const response = await apiClient.get<Page<Invoice>>("/api/v1/invoices", { params: { page, size } });
+export interface InvoiceSearchFilters {
+  customerId?: string;
+  status?: Invoice["status"];
+  invoiceNumberPrefix?: string;
+}
+
+export async function listInvoices(
+  page: number,
+  size: number,
+  filters: InvoiceSearchFilters = {},
+): Promise<Page<Invoice>> {
+  const response = await apiClient.get<Page<Invoice>>("/api/v1/invoices", { params: { page, size, ...filters } });
   return response.data;
 }
 

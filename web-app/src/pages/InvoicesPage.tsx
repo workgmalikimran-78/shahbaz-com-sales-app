@@ -1,13 +1,16 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import PrintIcon from "@mui/icons-material/Print";
 import EmailIcon from "@mui/icons-material/Email";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
-import { Alert, Box, Card, Chip, IconButton, Snackbar, Stack, Tooltip, Typography } from "@mui/material";
+import { Alert, Autocomplete, Box, Card, Chip, IconButton, Snackbar, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import { getInvoicePdfBlobUrl, listInvoices, sendInvoiceEmail, sendInvoiceWhatsApp } from "../api/invoices";
+import { listCustomers } from "../api/customers";
 import { extractErrorMessage } from "../api/client";
-import type { Invoice } from "../api/types";
+import { useDebouncedValue } from "../hooks/useDebouncedValue";
+import type { Customer, Invoice } from "../api/types";
 
 const STATUS_COLOR: Record<Invoice["status"], "success" | "warning" | "default" | "error"> = {
   PAID: "success",
@@ -16,14 +19,35 @@ const STATUS_COLOR: Record<Invoice["status"], "success" | "warning" | "default" 
   VOID: "error",
 };
 
+/**
+ * customerId/customerName in the URL let other pages (e.g. the Customers list's "Invoices"
+ * action) land here pre-filtered, without needing to re-type a search - the Autocomplete is
+ * seeded with a synthetic Customer carrying just those two fields, enough to display and filter
+ * by until/unless the user changes the selection themselves.
+ */
 export function InvoicesPage() {
+  const [searchParams] = useSearchParams();
+  const initialCustomerId = searchParams.get("customerId");
+  const initialCustomerName = searchParams.get("customerName");
+
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
+  const [customer, setCustomer] = useState<Customer | null>(
+    initialCustomerId ? ({ id: initialCustomerId, name: initialCustomerName ?? initialCustomerId } as Customer) : null,
+  );
+  const [customerSearch, setCustomerSearch] = useState(initialCustomerName ?? "");
+  const debouncedCustomerSearch = useDebouncedValue(customerSearch);
+
+  const customerOptionsQuery = useQuery({
+    queryKey: ["customers", "options", debouncedCustomerSearch],
+    queryFn: () => listCustomers(0, 10, debouncedCustomerSearch || undefined),
+    enabled: debouncedCustomerSearch.length > 0,
+  });
 
   const { data, isLoading } = useQuery({
-    queryKey: ["invoices", page, pageSize],
-    queryFn: () => listInvoices(page, pageSize),
+    queryKey: ["invoices", page, pageSize, customer?.id],
+    queryFn: () => listInvoices(page, pageSize, { customerId: customer?.id }),
   });
 
   const printMutation = useMutation({
@@ -122,6 +146,38 @@ export function InvoicesPage() {
           management view, not an entry point.
         </Typography>
       </Stack>
+
+      <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+        <Autocomplete
+          size="small"
+          sx={{ width: 240 }}
+          options={customerOptionsQuery.data?.content ?? []}
+          getOptionLabel={(option) => option.name}
+          value={customer}
+          onChange={(_, value) => {
+            setCustomer(value);
+            setPage(0);
+          }}
+          inputValue={customerSearch}
+          onInputChange={(_, value) => setCustomerSearch(value)}
+          renderInput={(params) => <TextField {...params} label="Customer" />}
+          isOptionEqualToValue={(option, value) => option.id === value.id}
+        />
+        {customer && (
+          <Typography
+            component="button"
+            onClick={() => {
+              setCustomer(null);
+              setCustomerSearch("");
+              setPage(0);
+            }}
+            sx={{ color: "primary.main", background: "none", border: "none", cursor: "pointer", fontSize: "0.875rem" }}
+          >
+            Clear filter
+          </Typography>
+        )}
+      </Stack>
+
       <Card sx={{ height: 560, p: 1 }}>
         <DataGrid
           rows={data?.content ?? []}
@@ -137,6 +193,15 @@ export function InvoicesPage() {
           pageSizeOptions={[10, 25, 50]}
           disableRowSelectionOnClick
           sx={{ border: "none" }}
+          slots={{
+            noRowsOverlay: () => (
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%" }}>
+                <Typography color="text.secondary">
+                  {customer ? "No invoices for this customer." : "No invoices yet."}
+                </Typography>
+              </Box>
+            ),
+          }}
         />
       </Card>
       <Snackbar open={toast !== null} autoHideDuration={6000} onClose={() => setToast(null)}>

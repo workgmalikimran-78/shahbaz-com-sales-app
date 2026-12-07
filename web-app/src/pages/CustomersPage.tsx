@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import PaymentsIcon from "@mui/icons-material/Payments";
 import {
   Alert,
   Box,
@@ -13,8 +16,10 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  IconButton,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
 import { useForm } from "react-hook-form";
@@ -32,6 +37,7 @@ import { extractErrorMessage } from "../api/client";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 
 export function CustomersPage() {
+  const navigate = useNavigate();
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");
@@ -75,10 +81,30 @@ export function CustomersPage() {
     {
       field: "actions",
       headerName: "",
-      width: 190,
+      width: 260,
       sortable: false,
       renderCell: (params) => (
-        <Stack direction="row" spacing={1}>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Tooltip title="View invoices">
+            <IconButton
+              size="small"
+              onClick={() =>
+                navigate(`/invoices?customerId=${params.row.id}&customerName=${encodeURIComponent(params.row.name)}`)
+              }
+            >
+              <ReceiptLongIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="View payments">
+            <IconButton
+              size="small"
+              onClick={() =>
+                navigate(`/payments?customerId=${params.row.id}&customerName=${encodeURIComponent(params.row.name)}`)
+              }
+            >
+              <PaymentsIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
           <Button size="small" onClick={() => setEditingCustomer(params.row)}>
             Edit
           </Button>

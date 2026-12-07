@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { DataGrid, type GridColDef, type GridRowParams } from "@mui/x-data-grid";
 import {
@@ -25,12 +26,21 @@ const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "BANK_TRANSFER", "CHEQUE", "OT
 const PAYMENT_STATUSES: Payment["status"][] = ["RECORDED", "ALLOCATED", "REVERSED"];
 
 export function PaymentsPage() {
+  const [searchParams] = useSearchParams();
+  const initialCustomerId = searchParams.get("customerId");
+  const initialCustomerName = searchParams.get("customerName");
+
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
 
-  const [customer, setCustomer] = useState<Customer | null>(null);
-  const [customerSearch, setCustomerSearch] = useState("");
+  // Seeded from the URL so the Customers list's "Payments" action can land here pre-filtered -
+  // a synthetic Customer carrying just id/name, enough to display and filter by until the user
+  // changes the selection themselves.
+  const [customer, setCustomer] = useState<Customer | null>(
+    initialCustomerId ? ({ id: initialCustomerId, name: initialCustomerName ?? initialCustomerId } as Customer) : null,
+  );
+  const [customerSearch, setCustomerSearch] = useState(initialCustomerName ?? "");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | "">("");
   const [status, setStatus] = useState<Payment["status"] | "">("");
   const [from, setFrom] = useState("");
