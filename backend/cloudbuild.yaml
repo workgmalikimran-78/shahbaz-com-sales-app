@@ -1,0 +1,12 @@
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      [
+        "build",
+        "-t",
+        "us-central1-docker.pkg.dev/zeeshan-sales-app/sales-app/backend:latest",
+        ".",
+      ]
+images:
+  - "us-central1-docker.pkg.dev/zeeshan-sales-app/sales-app/backend:latest"

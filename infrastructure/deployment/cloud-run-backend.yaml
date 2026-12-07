@@ -1,0 +1,81 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: sales-backend
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/maxScale: "3"
+    spec:
+      serviceAccountName: sales-backend-run@zeeshan-sales-app.iam.gserviceaccount.com
+      containers:
+        - name: app
+          image: us-central1-docker.pkg.dev/zeeshan-sales-app/sales-app/backend:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: docker
+            - name: DB_HOST
+              value: "127.0.0.1"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: sales_db
+            - name: DB_USERNAME
+              value: sales_app
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: DB_PASSWORD
+                  key: "latest"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: JWT_SECRET
+                  key: "latest"
+            - name: CORS_ALLOWED_ORIGINS
+              value: "https://sales-web-1090360563748.us-central1.run.app,https://sales-web-mw4zxqwxaa-uc.a.run.app,http://localhost:19006,http://localhost:8081"
+            - name: MAIL_HOST
+              value: "smtp.gmail.com"
+            - name: MAIL_PORT
+              value: "587"
+            - name: MAIL_USERNAME
+              value: "work.g.malik.imran@gmail.com"
+            - name: MAIL_FROM_ADDRESS
+              value: "work.g.malik.imran@gmail.com"
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: MAIL_PASSWORD
+                  key: "latest"
+            - name: WHATSAPP_PHONE_NUMBER_ID
+              value: "1598093356709866"
+            - name: WHATSAPP_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: WHATSAPP_ACCESS_TOKEN
+                  key: "latest"
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:latest
+          args:
+            - "--structured-logs"
+            - "--port=5432"
+            - "--enable-builtin-metrics=false"
+            - "zeeshan-sales-app:us-central1:zeeshan-sales-db"
+          resources:
+            limits:
+              cpu: "0.5"
+              memory: 256Mi

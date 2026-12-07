@@ -1,0 +1,14 @@
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      [
+        "build",
+        "--build-arg",
+        "VITE_API_BASE_URL=${_API_BASE_URL}",
+        "-t",
+        "us-central1-docker.pkg.dev/zeeshan-sales-app/sales-app/web-app:latest",
+        ".",
+      ]
+images:
+  - "us-central1-docker.pkg.dev/zeeshan-sales-app/sales-app/web-app:latest"

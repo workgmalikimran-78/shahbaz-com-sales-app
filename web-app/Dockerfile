@@ -1,14 +1,16 @@
-# Skeleton only — not wired into infrastructure/docker-compose.yml yet.
-# There is no real src/ to build until Phase 3 (see web-app/README.md).
-# Intended shape (multi-stage, static build served by nginx):
-#
-# FROM node:20-alpine AS build
-# WORKDIR /app
-# COPY package*.json ./
-# RUN npm ci
-# COPY . .
-# RUN npm run build
-#
-# FROM nginx:1.27-alpine
-# COPY --from=build /app/dist /usr/share/nginx/html
-# EXPOSE 80
+# syntax=docker/dockerfile:1
+# Multi-stage build: Vite bakes VITE_API_BASE_URL into the static bundle at build time, so it
+# must be passed as a build arg (not a runtime env var) pointing at the backend's deployed URL.
+FROM node:20-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci
+COPY . .
+ARG VITE_API_BASE_URL
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 8080
