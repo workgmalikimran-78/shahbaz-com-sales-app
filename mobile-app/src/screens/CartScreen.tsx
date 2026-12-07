@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, FlatList, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useCart } from "../cart/CartContext";
 import type { CartLine } from "../cart/CartContext";
@@ -98,7 +98,7 @@ export function CartScreen() {
   const canPost = Boolean(customer) && lines.length > 0 && !isSubmitting;
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Card style={styles.customerBanner}>
         <Text style={typography.sectionTitle}>Customer</Text>
         <Text style={typography.cardTitle}>
@@ -107,6 +107,7 @@ export function CartScreen() {
       </Card>
 
       <FlatList
+        scrollEnabled={false}
         data={lines}
         keyExtractor={(line) => line.product.id}
         renderItem={renderLine}
@@ -117,8 +118,14 @@ export function CartScreen() {
 
       <Card style={styles.deliveryDetails}>
         <Text style={typography.sectionTitle}>Delivery Details (optional)</Text>
-        <AppTextField placeholder="Vehicle No. (e.g. JZ-8850)" value={vehicleNo} onChangeText={setVehicleNo} />
-        <AppTextField placeholder="Reference No." value={referenceNo} onChangeText={setReferenceNo} />
+        <View style={styles.deliveryRow}>
+          <View style={styles.deliveryField}>
+            <AppTextField placeholder="Vehicle No." value={vehicleNo} onChangeText={setVehicleNo} />
+          </View>
+          <View style={styles.deliveryField}>
+            <AppTextField placeholder="Reference No." value={referenceNo} onChangeText={setReferenceNo} />
+          </View>
+        </View>
         <AppTextField
           placeholder="Cartage / delivery charge"
           keyboardType="decimal-pad"
@@ -158,9 +165,9 @@ export function CartScreen() {
             </TouchableOpacity>
           </View>
           <FlatList
+            scrollEnabled={false}
             data={pendingSales}
             keyExtractor={(sale) => sale.id}
-            style={styles.pendingList}
             renderItem={({ item }) => <PendingSaleRow sale={item} onRetry={() => retrySale(item.id)} />}
           />
         </Card>
@@ -175,7 +182,7 @@ export function CartScreen() {
         onConfirm={handlePostSale}
         onCancel={() => setConfirmingPost(false)}
       />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -227,7 +234,8 @@ function SummaryRow({ label, value, bold }: { label: string; value: number; bold
 }
 
 const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg },
   customerBanner: { marginBottom: spacing.md, padding: spacing.md },
   row: { marginBottom: spacing.sm, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   info: { flex: 1, paddingRight: spacing.sm },
@@ -243,16 +251,17 @@ const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.
   qtyValue: { minWidth: 20, textAlign: "center", fontWeight: "600", color: colors.textPrimary },
   removeButton: { marginLeft: spacing.xs, padding: 4 },
   deliveryDetails: { marginTop: spacing.sm, padding: spacing.md },
+  deliveryRow: { flexDirection: "row", gap: spacing.sm },
+  deliveryField: { flex: 1 },
   summary: { marginTop: spacing.sm, padding: spacing.md },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   summaryBold: { fontWeight: "700", color: colors.textPrimary },
   note: { ...typography.caption, marginTop: spacing.md, marginBottom: spacing.md },
   actions: { flexDirection: "row", gap: spacing.md },
   actionSlot: { flex: 1 },
-  pendingSection: { marginTop: spacing.lg, padding: spacing.md, maxHeight: 240 },
+  pendingSection: { marginTop: spacing.lg, padding: spacing.md },
   pendingHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.sm },
   syncNowText: { color: colors.secondary, fontWeight: "600", fontSize: 13 },
-  pendingList: { flexGrow: 0 },
   pendingRow: {
     flexDirection: "row",
     justifyContent: "space-between",

@@ -7,7 +7,6 @@ import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useCart } from "../cart/CartContext";
 import { useAuth } from "../auth/AuthContext";
 import { getSalesSummary } from "../api/sales";
-import { searchCustomers } from "../api/customers";
 import { listInvoices } from "../api/invoices";
 import { listPayments } from "../api/payments";
 import { AppHeader } from "../components/AppHeader";
@@ -53,24 +52,19 @@ export function DashboardScreen() {
     enabled: Boolean(user),
   });
 
-  // Same "generous single fetch, sum client-side" pattern already used for a customer's
-  // outstanding invoices (see api/invoices.ts) - there's no dedicated aggregate-sum endpoint,
-  // and this app's customer book is small enough that one page covers it in practice.
-  const outstandingQuery = useQuery({
-    queryKey: ["customers", "outstanding-total"],
-    queryFn: () => searchCustomers({ hasOutstandingBalance: true }, 0, 500),
-  });
-
-  const totalCustomersQuery = useQuery({
-    queryKey: ["customers", "total-count"],
-    queryFn: () => searchCustomers({}, 0, 1),
-  });
-
-  const recentInvoicesQuery = useQuery({
-    queryKey: ["invoices", "recent", user?.id],
-    queryFn: () => listInvoices({ salesmanId: user?.id, sort: "createdAt,desc" }, 0, 5),
+  // "assignedSalesmanId" exists on Customer but isn't actually used for day-to-day assignment
+  // in this business (most customers have it unset) - so "mine" is derived from who this
+  // salesman has actually invoiced instead, which is both more meaningful and avoids relying on
+  // a field the real data doesn't populate. One generous fetch of this salesman's own invoices
+  // covers both "recent" (sliced client-side) and the aggregate figures below.
+  const myInvoicesQuery = useQuery({
+    queryKey: ["invoices", "mine-all", user?.id],
+    queryFn: () => listInvoices({ salesmanId: user?.id, sort: "createdAt,desc" }, 0, 500),
     enabled: Boolean(user),
   });
+
+  const myInvoices = useMemo(() => myInvoicesQuery.data?.content ?? [], [myInvoicesQuery.data]);
+  const recentInvoices = useMemo(() => myInvoices.slice(0, 5), [myInvoices]);
 
   const recentPaymentsQuery = useQuery({
     queryKey: ["payments", "recent", user?.id],
@@ -79,9 +73,10 @@ export function DashboardScreen() {
   });
 
   const totalOutstanding = useMemo(
-    () => (outstandingQuery.data?.content ?? []).reduce((sum, c) => sum + Number(c.outstandingBalance), 0),
-    [outstandingQuery.data],
+    () => myInvoices.reduce((sum, inv) => sum + Number(inv.balanceDue), 0),
+    [myInvoices],
   );
+  const myCustomerCount = useMemo(() => new Set(myInvoices.map((inv) => inv.customerId)).size, [myInvoices]);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -99,11 +94,11 @@ export function DashboardScreen() {
           subvalue={`Total ${money(monthSummary.data?.totalAmount)}`}
         />
         <SummaryCard
-          label="Outstanding"
+          label="My Outstanding"
           value={money(totalOutstanding)}
           tone={totalOutstanding > 0 ? "warning" : "success"}
         />
-        <SummaryCard label="Customers" value={`${totalCustomersQuery.data?.page.totalElements ?? 0}`} />
+        <SummaryCard label="My Customers" value={`${myCustomerCount}`} />
       </View>
 
       <View style={styles.quickActions}>
@@ -126,10 +121,10 @@ export function DashboardScreen() {
 
       <Text style={styles.sectionHeading}>Recent Invoices</Text>
       <Card style={styles.listCard}>
-        {(recentInvoicesQuery.data?.content ?? []).length === 0 ? (
+        {recentInvoices.length === 0 ? (
           <EmptyState icon="document-text-outline" title="No invoices yet" />
         ) : (
-          recentInvoicesQuery.data?.content.map((invoice) => (
+          recentInvoices.map((invoice) => (
             <View key={invoice.id} style={styles.listRow}>
               <View style={styles.listRowText}>
                 <Text style={typography.cardTitle}>{invoice.invoiceNumber}</Text>
