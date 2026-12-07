@@ -1,13 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { listProductCategories, searchProducts } from "../api/products";
 import { useCart } from "../cart/CartContext";
 import { useSync } from "../offline/SyncContext";
 import { PaginatedFlatList } from "../components/PaginatedFlatList";
+import { Card } from "../components/Card";
+import { Chip } from "../components/Chip";
+import { SearchField } from "../components/SearchField";
+import { StatusBadge } from "../components/StatusBadge";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
+import { radius, spacing, useAppTheme, type AppColors, type AppTypography } from "../theme";
 import type { Product } from "../api/types";
 
 type SortKey = "name" | "salePrice" | "availableStock";
@@ -31,6 +36,8 @@ export function ProductsScreen() {
   const debouncedSearch = useDebouncedValue(search);
   const { addProduct, lines } = useCart();
   const { isOnline } = useSync();
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
 
   const categoriesQuery = useQuery({
     queryKey: ["productCategories"],
@@ -66,83 +73,66 @@ export function ProductsScreen() {
   function renderItem({ item }: { item: Product }) {
     const qty = quantityInCart(item.id);
     return (
-      <View style={styles.row}>
+      <Card style={styles.row}>
         <View style={styles.info}>
-          <Text style={styles.name}>{item.name}</Text>
-          <Text style={styles.meta}>
+          <Text style={typography.cardTitle}>{item.name}</Text>
+          <Text style={typography.bodyMuted}>
             {item.sku} · {item.salePrice} / {item.uom}
           </Text>
-          {item.categoryName && <Text style={styles.meta}>{item.categoryName}</Text>}
+          {item.categoryName && <StatusBadge label={item.categoryName} tone="info" />}
         </View>
-        <TouchableOpacity style={styles.addButton} onPress={() => addProduct(item)}>
+        <TouchableOpacity style={[styles.addButton, qty > 0 && styles.addButtonActive]} onPress={() => addProduct(item)}>
+          <Ionicons name={qty > 0 ? "checkmark" : "add"} size={16} color={colors.textInverse} />
           <Text style={styles.addButtonText}>{qty > 0 ? `In cart: ${qty}` : "Add"}</Text>
         </TouchableOpacity>
-      </View>
+      </Card>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchRow}>
-        <TextInput
-          style={styles.search}
-          placeholder="Search by name, SKU, or barcode"
-          value={search}
-          onChangeText={setSearch}
-        />
-        <TouchableOpacity
-          style={styles.syncButton}
-          onPress={() => refetch()}
-          disabled={isRefetching}
-          accessibilityLabel="Sync products"
-        >
-          <Ionicons name="sync" size={22} color={isRefetching ? "#aaa" : "#1565c0"} />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipRow}
-        contentContainerStyle={styles.chipRowContent}
-      >
-        <TouchableOpacity
-          style={[styles.chip, categoryId === undefined && styles.chipActive]}
-          onPress={() => setCategoryId(undefined)}
-        >
-          <Text style={[styles.chipText, categoryId === undefined && styles.chipTextActive]}>All categories</Text>
-        </TouchableOpacity>
-        {(categoriesQuery.data ?? []).map((category) => (
+      <SearchField
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search by name, SKU, or barcode"
+        rightAccessory={
           <TouchableOpacity
-            key={category.id}
-            style={[styles.chip, categoryId === category.id && styles.chipActive]}
-            onPress={() => setCategoryId(categoryId === category.id ? undefined : category.id)}
+            style={styles.syncButton}
+            onPress={() => refetch()}
+            disabled={isRefetching}
+            accessibilityLabel="Sync products"
           >
-            <Text style={[styles.chipText, categoryId === category.id && styles.chipTextActive]}>
-              {category.name}
-            </Text>
+            <Ionicons name="sync" size={20} color={isRefetching ? colors.disabled : colors.primary} />
           </TouchableOpacity>
+        }
+      />
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
+        <Chip label="All categories" active={categoryId === undefined} onPress={() => setCategoryId(undefined)} />
+        {(categoriesQuery.data ?? []).map((category) => (
+          <Chip
+            key={category.id}
+            label={category.name}
+            active={categoryId === category.id}
+            onPress={() => setCategoryId(categoryId === category.id ? undefined : category.id)}
+          />
         ))}
       </ScrollView>
 
       <View style={styles.filterRow}>
         <View style={styles.sortRow}>
           {SORT_OPTIONS.map((option) => (
-            <TouchableOpacity
+            <Chip
               key={option.key}
-              style={[styles.chip, sortKey === option.key && styles.chipActive]}
+              label={`${option.label}${sortKey === option.key ? (sortAscending ? " ↑" : " ↓") : ""}`}
+              active={sortKey === option.key}
               onPress={() => toggleSort(option.key)}
-            >
-              <Text style={[styles.chipText, sortKey === option.key && styles.chipTextActive]}>
-                {option.label}
-                {sortKey === option.key ? (sortAscending ? " ↑" : " ↓") : ""}
-              </Text>
-            </TouchableOpacity>
+            />
           ))}
         </View>
         <View style={styles.inStockRow}>
-          <Text style={styles.filterLabel}>In stock only</Text>
-          <Switch value={inStockOnly} onValueChange={setInStockOnly} />
+          <Text style={typography.caption}>In stock only</Text>
+          <Switch value={inStockOnly} onValueChange={setInStockOnly} trackColor={{ true: colors.primary, false: colors.border }} />
         </View>
       </View>
 
@@ -164,68 +154,34 @@ export function ProductsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f6f8", padding: 16 },
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
-  search: {
-    flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
+const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
   syncButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: "#fff",
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  chipRow: { marginBottom: 8, maxHeight: 36 },
+  chipRow: { marginBottom: spacing.sm, maxHeight: 40 },
   chipRowContent: { alignItems: "center" },
-  chip: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginRight: 8,
-  },
-  chipActive: { backgroundColor: "#1565c0", borderColor: "#1565c0" },
-  chipText: { fontSize: 12, color: "#333" },
-  chipTextActive: { color: "#fff", fontWeight: "600" },
-  filterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  sortRow: { flexDirection: "row", gap: 8 },
-  inStockRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  filterLabel: { fontSize: 13, color: "#333" },
-  row: {
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  info: { flex: 1, paddingRight: 12 },
-  name: { fontSize: 16, fontWeight: "600" },
-  meta: { fontSize: 13, color: "#666", marginTop: 2 },
+  filterRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
+  sortRow: { flexDirection: "row" },
+  inStockRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  row: { marginBottom: spacing.sm, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  info: { flex: 1, paddingRight: spacing.md, gap: 4 },
   addButton: {
-    backgroundColor: "#1565c0",
-    borderRadius: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
   },
-  addButtonText: { color: "#fff", fontWeight: "600" },
+  addButtonActive: { backgroundColor: colors.success },
+  addButtonText: { color: colors.textInverse, fontWeight: "600", fontSize: 13 },
 });

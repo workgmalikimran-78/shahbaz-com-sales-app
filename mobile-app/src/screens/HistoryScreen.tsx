@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, FlatList, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Sharing from "expo-sharing";
 import { useAuth } from "../auth/AuthContext";
@@ -8,9 +9,14 @@ import { downloadInvoicePdf, listInvoices, sendInvoiceEmail, sendInvoiceWhatsApp
 import { listPayments } from "../api/payments";
 import { useSync } from "../offline/SyncContext";
 import { PaginatedFlatList } from "../components/PaginatedFlatList";
+import { Card } from "../components/Card";
+import { Chip } from "../components/Chip";
+import { SearchField } from "../components/SearchField";
+import { StatusBadge, invoiceStatusTone } from "../components/StatusBadge";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
 import type { InvoiceResponse, PaymentMethod, PaymentResponse } from "../api/types";
+import { radius, spacing, useAppTheme, type AppColors, type AppTypography } from "../theme";
 
 type Tab = "INVOICES" | "PAYMENTS";
 
@@ -39,6 +45,8 @@ function toToInstant(dateText: string): string | undefined {
 export function HistoryScreen() {
   const { user } = useAuth();
   const { isOnline } = useSync();
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
   const [tab, setTab] = useState<Tab>("INVOICES");
   const [printingId, setPrintingId] = useState<string | null>(null);
   const [emailingId, setEmailingId] = useState<string | null>(null);
@@ -167,92 +175,51 @@ export function HistoryScreen() {
 
   function renderInvoice({ item }: { item: InvoiceResponse }) {
     return (
-      <View style={styles.row}>
+      <Card style={styles.row}>
         <View style={styles.rowHeader}>
-          <Text style={styles.rowTitle}>{item.invoiceNumber}</Text>
-          <Text style={[styles.statusTag, statusStyle(item.status)]}>{item.status}</Text>
+          <Text style={typography.cardTitle}>{item.invoiceNumber}</Text>
+          <StatusBadge label={item.status} tone={invoiceStatusTone(item.status)} />
         </View>
-        <Text style={styles.meta}>{item.customerName}</Text>
-        <Text style={styles.meta}>Total: {item.totalAmount}</Text>
-        <Text style={styles.meta}>Balance Due: {item.balanceDue}</Text>
-        {item.dueDate && <Text style={styles.meta}>Due: {item.dueDate}</Text>}
+        <Text style={typography.bodyMuted}>{item.customerName}</Text>
+        <Text style={typography.bodyMuted}>Total: {item.totalAmount}</Text>
+        <Text style={typography.bodyMuted}>Balance Due: {item.balanceDue}</Text>
+        {item.dueDate && <Text style={typography.bodyMuted}>Due: {item.dueDate}</Text>}
         <View style={styles.invoiceActions}>
-          <TouchableOpacity
-            style={styles.invoiceActionButton}
-            onPress={() => handlePrint(item)}
-            disabled={printingId === item.id}
-          >
-            {printingId === item.id ? (
-              <ActivityIndicator size="small" color="#1565c0" />
-            ) : (
-              <Ionicons name="print-outline" size={18} color="#1565c0" />
-            )}
-            <Text style={styles.invoiceActionText}>Print</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.invoiceActionButton}
-            onPress={() => handleEmail(item)}
-            disabled={emailingId === item.id}
-          >
-            {emailingId === item.id ? (
-              <ActivityIndicator size="small" color="#1565c0" />
-            ) : (
-              <Ionicons name="mail-outline" size={18} color="#1565c0" />
-            )}
-            <Text style={styles.invoiceActionText}>Email</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.invoiceActionButton}
+          <InvoiceAction icon="print-outline" label="Print" loading={printingId === item.id} onPress={() => handlePrint(item)} />
+          <InvoiceAction icon="mail-outline" label="Email" loading={emailingId === item.id} onPress={() => handleEmail(item)} />
+          <InvoiceAction
+            icon="logo-whatsapp"
+            label="WhatsApp"
+            loading={whatsAppingId === item.id}
             onPress={() => handleWhatsApp(item)}
-            disabled={whatsAppingId === item.id}
-          >
-            {whatsAppingId === item.id ? (
-              <ActivityIndicator size="small" color="#1565c0" />
-            ) : (
-              <Ionicons name="logo-whatsapp" size={18} color="#1565c0" />
-            )}
-            <Text style={styles.invoiceActionText}>WhatsApp</Text>
-          </TouchableOpacity>
+          />
         </View>
-      </View>
+      </Card>
     );
   }
 
   function renderPayment({ item }: { item: PaymentResponse }) {
     return (
-      <View style={styles.row}>
+      <Card style={styles.row}>
         <View style={styles.rowHeader}>
-          <Text style={styles.rowTitle}>{item.paymentNumber ?? "(pending)"}</Text>
-          <Text style={styles.statusTag}>{item.paymentMethod}</Text>
+          <Text style={typography.cardTitle}>{item.paymentNumber ?? "(pending)"}</Text>
+          <StatusBadge label={item.paymentMethod.replace("_", " ")} tone="info" />
         </View>
-        <Text style={styles.meta}>{item.customerName}</Text>
-        <Text style={styles.meta}>Amount: {item.amount}</Text>
-        <Text style={styles.meta}>{new Date(item.receivedAt).toLocaleString()}</Text>
+        <Text style={typography.bodyMuted}>{item.customerName}</Text>
+        <Text style={typography.bodyMuted}>Amount: {item.amount}</Text>
+        <Text style={typography.bodyMuted}>{new Date(item.receivedAt).toLocaleString()}</Text>
         {item.allocations.length > 0 && (
-          <Text style={styles.meta}>Applied to: {item.allocations.map((a) => a.invoiceNumber).join(", ")}</Text>
+          <Text style={typography.bodyMuted}>Applied to: {item.allocations.map((a) => a.invoiceNumber).join(", ")}</Text>
         )}
-      </View>
+      </Card>
     );
   }
 
   function chipRow<T extends string>(options: T[], selected: T, onSelect: (value: T) => void) {
     return (
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipRow}
-        contentContainerStyle={styles.chipRowContent}
-      >
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
         {options.map((option) => (
-          <TouchableOpacity
-            key={option}
-            style={[styles.chip, selected === option && styles.chipActive]}
-            onPress={() => onSelect(option)}
-          >
-            <Text style={[styles.chipText, selected === option && styles.chipTextActive]}>
-              {option.replace("_", " ")}
-            </Text>
-          </TouchableOpacity>
+          <Chip key={option} label={option.replace("_", " ")} active={selected === option} onPress={() => onSelect(option)} />
         ))}
       </ScrollView>
     );
@@ -277,28 +244,13 @@ export function HistoryScreen() {
 
       {tab === "INVOICES" ? (
         <>
-          <TextInput
-            style={styles.search}
-            placeholder="Search by invoice number"
-            value={invoiceSearch}
-            onChangeText={setInvoiceSearch}
-          />
+          <SearchField value={invoiceSearch} onChangeText={setInvoiceSearch} placeholder="Search by invoice number" />
           {chipRow(INVOICE_STATUSES, invoiceStatus, setInvoiceStatus)}
           <View style={styles.dateRow}>
-            <TextInput
-              style={styles.dateInput}
-              placeholder="From (YYYY-MM-DD)"
-              value={invoiceFrom}
-              onChangeText={setInvoiceFrom}
-            />
-            <TextInput
-              style={styles.dateInput}
-              placeholder="To (YYYY-MM-DD)"
-              value={invoiceTo}
-              onChangeText={setInvoiceTo}
-            />
+            <AppDateField placeholder="From (YYYY-MM-DD)" value={invoiceFrom} onChangeText={setInvoiceFrom} />
+            <AppDateField placeholder="To (YYYY-MM-DD)" value={invoiceTo} onChangeText={setInvoiceTo} />
             <TouchableOpacity style={styles.sortButton} onPress={() => setInvoiceSortAsc((v) => !v)}>
-              <Ionicons name={invoiceSortAsc ? "arrow-up" : "arrow-down"} size={18} color="#1565c0" />
+              <Ionicons name={invoiceSortAsc ? "arrow-up" : "arrow-down"} size={18} color={colors.primary} />
             </TouchableOpacity>
           </View>
           <PaginatedFlatList
@@ -318,29 +270,14 @@ export function HistoryScreen() {
         </>
       ) : (
         <>
-          <TextInput
-            style={styles.search}
-            placeholder="Search by receipt number"
-            value={paymentSearch}
-            onChangeText={setPaymentSearch}
-          />
+          <SearchField value={paymentSearch} onChangeText={setPaymentSearch} placeholder="Search by receipt number" />
           {chipRow(PAYMENT_STATUSES, paymentStatus, setPaymentStatus)}
           {chipRow(PAYMENT_METHODS, paymentMethodFilter, setPaymentMethodFilter)}
           <View style={styles.dateRow}>
-            <TextInput
-              style={styles.dateInput}
-              placeholder="From (YYYY-MM-DD)"
-              value={paymentFrom}
-              onChangeText={setPaymentFrom}
-            />
-            <TextInput
-              style={styles.dateInput}
-              placeholder="To (YYYY-MM-DD)"
-              value={paymentTo}
-              onChangeText={setPaymentTo}
-            />
+            <AppDateField placeholder="From (YYYY-MM-DD)" value={paymentFrom} onChangeText={setPaymentFrom} />
+            <AppDateField placeholder="To (YYYY-MM-DD)" value={paymentTo} onChangeText={setPaymentTo} />
             <TouchableOpacity style={styles.sortButton} onPress={() => setPaymentSortAsc((v) => !v)}>
-              <Ionicons name={paymentSortAsc ? "arrow-up" : "arrow-down"} size={18} color="#1565c0" />
+              <Ionicons name={paymentSortAsc ? "arrow-up" : "arrow-down"} size={18} color={colors.primary} />
             </TouchableOpacity>
           </View>
           <PaginatedFlatList
@@ -363,89 +300,82 @@ export function HistoryScreen() {
   );
 }
 
-function statusStyle(status: InvoiceResponse["status"]) {
-  if (status === "PAID") return styles.statusPaid;
-  if (status === "VOID") return styles.statusVoid;
-  if (status === "PARTIALLY_PAID") return styles.statusPartial;
-  return styles.statusIssued;
+function InvoiceAction({
+  icon,
+  label,
+  loading,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  loading: boolean;
+  onPress: () => void;
+}) {
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
+  return (
+    <TouchableOpacity style={styles.invoiceActionButton} onPress={onPress} disabled={loading}>
+      {loading ? <Ionicons name="hourglass-outline" size={16} color={colors.secondary} /> : <Ionicons name={icon} size={16} color={colors.secondary} />}
+      <Text style={styles.invoiceActionText}>{label}</Text>
+    </TouchableOpacity>
+  );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f6f8", padding: 16 },
-  tabBar: { flexDirection: "row", marginBottom: 8, backgroundColor: "#fff", borderRadius: 8, padding: 4 },
-  tabButton: { flex: 1, paddingVertical: 8, borderRadius: 6, alignItems: "center" },
-  tabButtonActive: { backgroundColor: "#1565c0" },
-  tabLabel: { fontSize: 14, fontWeight: "600", color: "#444" },
-  tabLabelActive: { color: "#fff" },
-  search: {
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 8,
-  },
-  chipRow: { marginBottom: 8, maxHeight: 36 },
+function AppDateField({ placeholder, value, onChangeText }: { placeholder: string; value: string; onChangeText: (value: string) => void }) {
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
+  return (
+    <View style={styles.dateInputWrapper}>
+      <TextInput
+        style={styles.dateInputValue}
+        placeholder={placeholder}
+        placeholderTextColor={colors.placeholder}
+        value={value}
+        onChangeText={onChangeText}
+      />
+    </View>
+  );
+}
+
+const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  tabBar: { flexDirection: "row", marginBottom: spacing.sm, backgroundColor: colors.surface, borderRadius: radius.md, padding: 4 },
+  tabButton: { flex: 1, paddingVertical: spacing.sm, borderRadius: radius.sm, alignItems: "center" },
+  tabButtonActive: { backgroundColor: colors.primary },
+  tabLabel: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
+  tabLabelActive: { color: colors.textInverse },
+  chipRow: { marginBottom: spacing.sm, maxHeight: 40 },
   chipRowContent: { alignItems: "center" },
-  chip: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginRight: 8,
-  },
-  chipActive: { backgroundColor: "#1565c0", borderColor: "#1565c0" },
-  chipText: { fontSize: 12, color: "#333" },
-  chipTextActive: { color: "#fff", fontWeight: "600" },
-  dateRow: { flexDirection: "row", gap: 8, marginBottom: 12, alignItems: "center" },
-  dateInput: {
+  dateRow: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.md, alignItems: "center" },
+  dateInputWrapper: {
     flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 8,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 12,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.sm + 2,
   },
+  dateInputValue: { fontSize: 12, color: colors.textPrimary, paddingVertical: spacing.sm + 2 },
   sortButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: "#fff",
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
-  row: { backgroundColor: "#fff", borderRadius: 8, padding: 12, marginBottom: 8 },
+  row: { marginBottom: spacing.sm },
   rowHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  rowTitle: { fontSize: 16, fontWeight: "600" },
-  statusTag: {
-    fontSize: 11,
-    fontWeight: "700",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    backgroundColor: "#eee",
-    color: "#444",
-  },
-  statusPaid: { backgroundColor: "#e3f2e5", color: "#2e7d32" },
-  statusPartial: { backgroundColor: "#fff4e0", color: "#b26a00" },
-  statusVoid: { backgroundColor: "#fdecea", color: "#c62828" },
-  statusIssued: { backgroundColor: "#eee", color: "#666" },
-  meta: { fontSize: 13, color: "#666", marginTop: 2 },
   invoiceActions: {
     flexDirection: "row",
-    gap: 16,
-    marginTop: 10,
+    gap: spacing.lg,
+    marginTop: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: "#eee",
-    paddingTop: 8,
+    borderTopColor: colors.border,
+    paddingTop: spacing.sm,
   },
   invoiceActionButton: { flexDirection: "row", alignItems: "center", gap: 4 },
-  invoiceActionText: { fontSize: 13, fontWeight: "600", color: "#1565c0" },
+  invoiceActionText: { fontSize: 13, fontWeight: "600", color: colors.secondary },
 });

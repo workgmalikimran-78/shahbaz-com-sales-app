@@ -1,14 +1,25 @@
-import { useState } from "react";
-import { Alert, FlatList, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Alert, FlatList, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useCart } from "../cart/CartContext";
 import type { CartLine } from "../cart/CartContext";
 import { useSync } from "../offline/SyncContext";
 import type { PendingSale, PendingSaleStage } from "../offline/types";
+import { Card } from "../components/Card";
+import { AppTextField } from "../components/AppTextField";
+import { DangerButton, PrimaryButton } from "../components/Button";
+import { ConfirmationDialog } from "../components/ConfirmationDialog";
+import { EmptyState } from "../components/EmptyState";
+import { StatusBadge, syncStageTone } from "../components/StatusBadge";
+import { radius, spacing, useAppTheme, type AppColors, type AppTypography } from "../theme";
 
 export function CartScreen() {
   const { customer, lines, updateQuantity, removeLine, clear, subtotal, taxTotal, grandTotal } = useCart();
   const { pendingSales, isSyncing, enqueueSale, syncNow, retrySale } = useSync();
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmingPost, setConfirmingPost] = useState(false);
   const [vehicleNo, setVehicleNo] = useState("");
   const [referenceNo, setReferenceNo] = useState("");
   const [cartageText, setCartageText] = useState("");
@@ -42,11 +53,13 @@ export function CartScreen() {
       setVehicleNo("");
       setReferenceNo("");
       setCartageText("");
+      setConfirmingPost(false);
       Alert.alert(
         "Sale queued",
         "This sale is saved on this device and will sync automatically once a connection is available.",
       );
     } catch (error) {
+      setConfirmingPost(false);
       Alert.alert(
         "Could not save sale",
         error instanceof Error ? error.message : "The sale could not be saved to this device.",
@@ -59,32 +72,26 @@ export function CartScreen() {
   function renderLine({ item }: { item: CartLine }) {
     const lineTotal = Number(item.product.salePrice) * item.quantity;
     return (
-      <View style={styles.row}>
+      <Card style={styles.row}>
         <View style={styles.info}>
-          <Text style={styles.name}>{item.product.name}</Text>
-          <Text style={styles.meta}>
+          <Text style={typography.cardTitle}>{item.product.name}</Text>
+          <Text style={typography.bodyMuted}>
             {item.product.salePrice} × {item.quantity} = {lineTotal.toFixed(2)}
           </Text>
         </View>
         <View style={styles.qtyControls}>
-          <TouchableOpacity
-            style={styles.qtyButton}
-            onPress={() => updateQuantity(item.product.id, item.quantity - 1)}
-          >
-            <Text style={styles.qtyButtonText}>−</Text>
+          <TouchableOpacity style={styles.qtyButton} onPress={() => updateQuantity(item.product.id, item.quantity - 1)}>
+            <Ionicons name="remove" size={16} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.qtyValue}>{item.quantity}</Text>
-          <TouchableOpacity
-            style={styles.qtyButton}
-            onPress={() => updateQuantity(item.product.id, item.quantity + 1)}
-          >
-            <Text style={styles.qtyButtonText}>+</Text>
+          <TouchableOpacity style={styles.qtyButton} onPress={() => updateQuantity(item.product.id, item.quantity + 1)}>
+            <Ionicons name="add" size={16} color={colors.textPrimary} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => removeLine(item.product.id)}>
-            <Text style={styles.remove}>Remove</Text>
+          <TouchableOpacity onPress={() => removeLine(item.product.id)} style={styles.removeButton}>
+            <Ionicons name="trash-outline" size={16} color={colors.error} />
           </TouchableOpacity>
         </View>
-      </View>
+      </Card>
     );
   }
 
@@ -92,49 +99,40 @@ export function CartScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.customerBanner}>
-        <Text style={styles.customerLabel}>Customer</Text>
-        <Text style={styles.customerName}>
+      <Card style={styles.customerBanner}>
+        <Text style={typography.sectionTitle}>Customer</Text>
+        <Text style={typography.cardTitle}>
           {customer ? `${customer.name} (${customer.customerCode})` : "None selected — pick one on the Customers tab"}
         </Text>
-      </View>
+      </Card>
 
       <FlatList
         data={lines}
         keyExtractor={(line) => line.product.id}
         renderItem={renderLine}
-        ListEmptyComponent={<Text style={styles.empty}>Cart is empty — add products from the Products tab.</Text>}
+        ListEmptyComponent={
+          <EmptyState icon="cart-outline" title="Cart is empty" message="Add products from the Products tab." />
+        }
       />
 
-      <View style={styles.deliveryDetails}>
-        <Text style={styles.sectionTitle}>Delivery Details (optional)</Text>
-        <TextInput
-          style={styles.deliveryInput}
-          placeholder="Vehicle No. (e.g. JZ-8850)"
-          value={vehicleNo}
-          onChangeText={setVehicleNo}
-        />
-        <TextInput
-          style={styles.deliveryInput}
-          placeholder="Reference No."
-          value={referenceNo}
-          onChangeText={setReferenceNo}
-        />
-        <TextInput
-          style={styles.deliveryInput}
+      <Card style={styles.deliveryDetails}>
+        <Text style={typography.sectionTitle}>Delivery Details (optional)</Text>
+        <AppTextField placeholder="Vehicle No. (e.g. JZ-8850)" value={vehicleNo} onChangeText={setVehicleNo} />
+        <AppTextField placeholder="Reference No." value={referenceNo} onChangeText={setReferenceNo} />
+        <AppTextField
           placeholder="Cartage / delivery charge"
           keyboardType="decimal-pad"
           value={cartageText}
           onChangeText={setCartageText}
         />
-      </View>
+      </Card>
 
-      <View style={styles.summary}>
+      <Card style={styles.summary}>
         <SummaryRow label="Subtotal" value={subtotal} />
         <SummaryRow label="Tax" value={taxTotal} />
         {cartageAmount > 0 && <SummaryRow label="Cartage" value={cartageAmount} />}
         <SummaryRow label="Grand total" value={estimatedTotalWithCartage} bold />
-      </View>
+      </Card>
 
       <Text style={styles.note}>
         Posting a sale works fully offline: it's saved to this device immediately and synced to
@@ -143,22 +141,18 @@ export function CartScreen() {
       </Text>
 
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.clearButton} onPress={clear} disabled={lines.length === 0}>
-          <Text style={styles.clearButtonText}>Clear Cart</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.postButton, !canPost && styles.postButtonDisabled]}
-          onPress={handlePostSale}
-          disabled={!canPost}
-        >
-          <Text style={styles.postButtonText}>{isSubmitting ? "Queuing…" : "Post Sale"}</Text>
-        </TouchableOpacity>
+        <View style={styles.actionSlot}>
+          <DangerButton label="Clear Cart" onPress={clear} disabled={lines.length === 0} fullWidth />
+        </View>
+        <View style={styles.actionSlot}>
+          <PrimaryButton label="Post Sale" onPress={() => setConfirmingPost(true)} disabled={!canPost} fullWidth />
+        </View>
       </View>
 
       {pendingSales.length > 0 && (
-        <View style={styles.pendingSection}>
+        <Card style={styles.pendingSection}>
           <View style={styles.pendingHeader}>
-            <Text style={styles.pendingTitle}>Offline sync queue</Text>
+            <Text style={typography.sectionTitle}>Offline sync queue</Text>
             <TouchableOpacity onPress={() => syncNow()} disabled={isSyncing}>
               <Text style={styles.syncNowText}>{isSyncing ? "Syncing…" : "Sync now"}</Text>
             </TouchableOpacity>
@@ -169,8 +163,18 @@ export function CartScreen() {
             style={styles.pendingList}
             renderItem={({ item }) => <PendingSaleRow sale={item} onRetry={() => retrySale(item.id)} />}
           />
-        </View>
+        </Card>
       )}
+
+      <ConfirmationDialog
+        visible={confirmingPost}
+        title="Post this sale?"
+        message={`${customer?.name ?? ""} · ${lines.length} item(s) · Grand total ${estimatedTotalWithCartage.toFixed(2)}`}
+        confirmLabel="Post Sale"
+        loading={isSubmitting}
+        onConfirm={handlePostSale}
+        onCancel={() => setConfirmingPost(false)}
+      />
     </View>
   );
 }
@@ -188,27 +192,18 @@ function stageLabel(stage: PendingSaleStage): string {
   }
 }
 
-function stageColor(stage: PendingSaleStage): string {
-  switch (stage) {
-    case "SYNCED":
-      return "#2e7d32";
-    case "FAILED":
-      return "#c62828";
-    default:
-      return "#946c00";
-  }
-}
-
 function PendingSaleRow({ sale, onRetry }: { sale: PendingSale; onRetry: () => void }) {
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
   return (
     <View style={styles.pendingRow}>
       <View style={styles.pendingInfo}>
-        <Text style={styles.pendingCustomer}>{sale.customerName}</Text>
-        <Text style={styles.pendingMeta}>
+        <Text style={typography.body}>{sale.customerName}</Text>
+        <Text style={typography.caption}>
           {sale.items.length} item(s) · est. {sale.estimatedGrandTotal.toFixed(2)}
           {sale.serverSaleNumber ? ` · ${sale.serverSaleNumber}` : ""}
         </Text>
-        <Text style={[styles.pendingStage, { color: stageColor(sale.stage) }]}>{stageLabel(sale.stage)}</Text>
+        <StatusBadge label={stageLabel(sale.stage)} tone={syncStageTone(sale.stage)} />
         {sale.stage === "FAILED" && sale.errorMessage && <Text style={styles.pendingError}>{sale.errorMessage}</Text>}
       </View>
       {sale.stage === "FAILED" && (
@@ -221,98 +216,54 @@ function PendingSaleRow({ sale, onRetry }: { sale: PendingSale; onRetry: () => v
 }
 
 function SummaryRow({ label, value, bold }: { label: string; value: number; bold?: boolean }) {
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
   return (
     <View style={styles.summaryRow}>
-      <Text style={[styles.summaryLabel, bold && styles.summaryBold]}>{label}</Text>
-      <Text style={[styles.summaryValue, bold && styles.summaryBold]}>{value.toFixed(2)}</Text>
+      <Text style={[typography.bodyMuted, bold && styles.summaryBold]}>{label}</Text>
+      <Text style={[typography.body, bold && styles.summaryBold]}>{value.toFixed(2)}</Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f6f8", padding: 16 },
-  customerBanner: { backgroundColor: "#fff", borderRadius: 8, padding: 12, marginBottom: 12 },
-  customerLabel: { fontSize: 12, color: "#888", textTransform: "uppercase" },
-  customerName: { fontSize: 15, fontWeight: "600", marginTop: 2 },
-  row: {
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  info: { flex: 1, paddingRight: 8 },
-  name: { fontSize: 15, fontWeight: "600" },
-  meta: { fontSize: 13, color: "#666", marginTop: 2 },
-  qtyControls: { flexDirection: "row", alignItems: "center", gap: 8 },
+const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
+  customerBanner: { marginBottom: spacing.md, padding: spacing.md },
+  row: { marginBottom: spacing.sm, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  info: { flex: 1, paddingRight: spacing.sm },
+  qtyControls: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   qtyButton: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: "#eee",
+    width: 30,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
   },
-  qtyButtonText: { fontSize: 18, fontWeight: "600" },
-  qtyValue: { minWidth: 20, textAlign: "center", fontWeight: "600" },
-  remove: { color: "#c62828", marginLeft: 8, fontSize: 13 },
-  empty: { textAlign: "center", color: "#888", marginTop: 40 },
-  deliveryDetails: { backgroundColor: "#fff", borderRadius: 8, padding: 12, marginTop: 8 },
-  sectionTitle: { fontSize: 12, fontWeight: "700", color: "#888", textTransform: "uppercase", marginBottom: 8 },
-  deliveryInput: {
-    borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
-    fontSize: 14,
-  },
-  summary: { backgroundColor: "#fff", borderRadius: 8, padding: 12, marginTop: 8 },
+  qtyValue: { minWidth: 20, textAlign: "center", fontWeight: "600", color: colors.textPrimary },
+  removeButton: { marginLeft: spacing.xs, padding: 4 },
+  deliveryDetails: { marginTop: spacing.sm, padding: spacing.md },
+  summary: { marginTop: spacing.sm, padding: spacing.md },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
-  summaryLabel: { color: "#666" },
-  summaryValue: { color: "#222" },
-  summaryBold: { fontWeight: "700", color: "#000" },
-  note: { fontSize: 12, color: "#888", marginTop: 10, marginBottom: 10 },
-  actions: { flexDirection: "row", gap: 10 },
-  clearButton: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: "#c62828",
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  clearButtonText: { color: "#c62828", fontWeight: "600" },
-  postButton: {
-    flex: 1,
-    backgroundColor: "#1b5e20",
-    borderRadius: 8,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  postButtonDisabled: { backgroundColor: "#ccc" },
-  postButtonText: { color: "#fff", fontWeight: "600" },
-  pendingSection: { marginTop: 14, backgroundColor: "#fff", borderRadius: 8, padding: 12, maxHeight: 220 },
-  pendingHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
-  pendingTitle: { fontSize: 13, fontWeight: "700", color: "#333", textTransform: "uppercase" },
-  syncNowText: { color: "#1565c0", fontWeight: "600", fontSize: 13 },
+  summaryBold: { fontWeight: "700", color: colors.textPrimary },
+  note: { ...typography.caption, marginTop: spacing.md, marginBottom: spacing.md },
+  actions: { flexDirection: "row", gap: spacing.md },
+  actionSlot: { flex: 1 },
+  pendingSection: { marginTop: spacing.lg, padding: spacing.md, maxHeight: 240 },
+  pendingHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: spacing.sm },
+  syncNowText: { color: colors.secondary, fontWeight: "600", fontSize: 13 },
   pendingList: { flexGrow: 0 },
   pendingRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: spacing.sm,
     borderTopWidth: 1,
-    borderTopColor: "#eee",
+    borderTopColor: colors.border,
+    gap: spacing.xs,
   },
-  pendingInfo: { flex: 1, paddingRight: 8 },
-  pendingCustomer: { fontSize: 14, fontWeight: "600" },
-  pendingMeta: { fontSize: 12, color: "#666", marginTop: 1 },
-  pendingStage: { fontSize: 12, fontWeight: "600", marginTop: 2 },
-  pendingError: { fontSize: 11, color: "#c62828", marginTop: 1 },
-  retryButton: { borderWidth: 1, borderColor: "#1565c0", borderRadius: 6, paddingVertical: 4, paddingHorizontal: 10 },
-  retryButtonText: { color: "#1565c0", fontWeight: "600", fontSize: 12 },
+  pendingInfo: { flex: 1, gap: 3 },
+  pendingError: { fontSize: 11, color: colors.error },
+  retryButton: { borderWidth: 1, borderColor: colors.secondary, borderRadius: radius.sm, paddingVertical: 4, paddingHorizontal: 10 },
+  retryButtonText: { color: colors.secondary, fontWeight: "600", fontSize: 12 },
 });

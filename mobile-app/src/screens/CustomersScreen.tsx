@@ -1,12 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { searchCustomers } from "../api/customers";
 import { useCart } from "../cart/CartContext";
 import { useSync } from "../offline/SyncContext";
 import { PaginatedFlatList } from "../components/PaginatedFlatList";
+import { Card } from "../components/Card";
+import { SearchField } from "../components/SearchField";
+import { StatusBadge } from "../components/StatusBadge";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import { usePaginatedQuery } from "../hooks/usePaginatedQuery";
+import { radius, spacing, useAppTheme, type AppColors, type AppTypography } from "../theme";
 import type { Customer } from "../api/types";
 
 export function CustomersScreen() {
@@ -15,6 +19,8 @@ export function CustomersScreen() {
   const debouncedSearch = useDebouncedValue(search);
   const { customer: selectedCustomer, setCustomer } = useCart();
   const { isOnline } = useSync();
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
 
   const { items, isLoading, isFetchingNextPage, isRefetching, hasNextPage, error, fetchNextPage, refetch } =
     usePaginatedQuery({
@@ -28,42 +34,53 @@ export function CustomersScreen() {
 
   function renderItem({ item }: { item: Customer }) {
     const isSelected = selectedCustomer?.id === item.id;
+    const outstanding = Number(item.outstandingBalance);
     return (
-      <TouchableOpacity
-        style={[styles.row, isSelected && styles.rowSelected]}
-        onPress={() => setCustomer(isSelected ? null : item)}
-      >
-        <Text style={styles.name}>{item.name}</Text>
-        <Text style={styles.meta}>
-          {item.customerCode} {item.mobile ? `· ${item.mobile}` : ""}
-        </Text>
-        <Text style={styles.meta}>Outstanding: {item.outstandingBalance}</Text>
-        {isSelected && <Text style={styles.selectedTag}>Selected for cart</Text>}
+      <TouchableOpacity onPress={() => setCustomer(isSelected ? null : item)} activeOpacity={0.75}>
+        <Card style={[styles.row, isSelected && styles.rowSelected] as object}>
+          <View style={styles.rowHeader}>
+            <Text style={typography.cardTitle}>{item.name}</Text>
+            {outstanding > 0 && <StatusBadge label={outstanding.toFixed(2)} tone="warning" />}
+          </View>
+          <Text style={typography.bodyMuted}>
+            {item.customerCode}
+            {item.mobile ? ` · ${item.mobile}` : ""}
+          </Text>
+          {isSelected && (
+            <View style={styles.selectedTag}>
+              <Ionicons name="checkmark-circle" size={14} color={colors.secondary} />
+              <Text style={styles.selectedTagText}>Selected for cart</Text>
+            </View>
+          )}
+        </Card>
       </TouchableOpacity>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchRow}>
-        <TextInput
-          style={styles.search}
-          placeholder="Search by name, code, or mobile"
-          value={search}
-          onChangeText={setSearch}
-        />
-        <TouchableOpacity
-          style={styles.syncButton}
-          onPress={() => refetch()}
-          disabled={isRefetching}
-          accessibilityLabel="Sync customers"
-        >
-          <Ionicons name="sync" size={22} color={isRefetching ? "#aaa" : "#1565c0"} />
-        </TouchableOpacity>
-      </View>
+      <SearchField
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search by name, code, or mobile"
+        rightAccessory={
+          <TouchableOpacity
+            style={styles.syncButton}
+            onPress={() => refetch()}
+            disabled={isRefetching}
+            accessibilityLabel="Sync customers"
+          >
+            <Ionicons name="sync" size={20} color={isRefetching ? colors.disabled : colors.primary} />
+          </TouchableOpacity>
+        }
+      />
       <View style={styles.filterRow}>
-        <Text style={styles.filterLabel}>Outstanding balance only</Text>
-        <Switch value={outstandingOnly} onValueChange={setOutstandingOnly} />
+        <Text style={typography.body}>Outstanding balance only</Text>
+        <Switch
+          value={outstandingOnly}
+          onValueChange={setOutstandingOnly}
+          trackColor={{ true: colors.primary, false: colors.border }}
+        />
       </View>
       <PaginatedFlatList
         items={items}
@@ -83,25 +100,15 @@ export function CustomersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f4f6f8", padding: 16 },
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12 },
-  search: {
-    flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#ddd",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
+const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.background, padding: spacing.lg },
   syncButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 8,
-    backgroundColor: "#fff",
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#ddd",
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -109,21 +116,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    marginBottom: spacing.md,
   },
-  filterLabel: { fontSize: 14, color: "#333" },
-  row: {
-    backgroundColor: "#fff",
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 8,
-  },
-  rowSelected: { borderWidth: 2, borderColor: "#1565c0" },
-  name: { fontSize: 16, fontWeight: "600" },
-  meta: { fontSize: 13, color: "#666", marginTop: 2 },
-  selectedTag: { fontSize: 12, color: "#1565c0", fontWeight: "600", marginTop: 4 },
+  row: { marginBottom: spacing.sm },
+  rowSelected: { borderWidth: 2, borderColor: colors.secondary },
+  rowHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 2 },
+  selectedTag: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: spacing.xs },
+  selectedTagText: { color: colors.secondary, fontWeight: "600", fontSize: 12 },
 });

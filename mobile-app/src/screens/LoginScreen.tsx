@@ -1,19 +1,16 @@
-import { useState } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { useMemo, useState } from "react";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../auth/AuthContext";
 import { extractErrorMessage } from "../api/client";
+import { AppTextField } from "../components/AppTextField";
+import { PrimaryButton } from "../components/Button";
+import { radius, spacing, useAppTheme, type AppColors, type AppTypography } from "../theme";
 
 export function LoginScreen() {
   const { login } = useAuth();
+  const { colors, typography } = useAppTheme();
+  const styles = useMemo(() => makeStyles(colors, typography), [colors, typography]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,72 +38,80 @@ export function LoginScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.card}>
+        <View style={styles.brandMark}>
+          <Ionicons name="business" size={28} color={colors.textInverse} />
+        </View>
         <Text style={styles.title}>Sales Management</Text>
         <Text style={styles.subtitle}>Salesman sign in</Text>
 
-        {errorMessage && <Text style={styles.error}>{errorMessage}</Text>}
+        {errorMessage && (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle" size={16} color={colors.error} />
+            <Text style={styles.error}>{errorMessage}</Text>
+          </View>
+        )}
 
-        <TextInput
-          style={styles.input}
-          placeholder="Username"
+        <AppTextField
+          label="Username"
+          placeholder="Enter your username"
           autoCapitalize="none"
           autoCorrect={false}
           value={username}
           onChangeText={setUsername}
         />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          secureTextEntry
+        <AppTextField
+          label="Password"
+          placeholder="Enter your password"
+          isPassword
           value={password}
           onChangeText={setPassword}
         />
-        <TouchableOpacity
-          style={[styles.button, isSubmitting && styles.buttonDisabled]}
+
+        <PrimaryButton
+          label={isSubmitting ? "Signing in…" : "Sign In"}
           onPress={handleSubmit}
-          disabled={isSubmitting}
-        >
-          {isSubmitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign In</Text>}
-        </TouchableOpacity>
+          loading={isSubmitting}
+          fullWidth
+        />
       </View>
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.create({
   container: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f4f6f8",
-    padding: 24,
+    backgroundColor: colors.background,
+    padding: spacing.xl,
   },
   card: {
     width: "100%",
-    maxWidth: 360,
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 24,
+    maxWidth: 380,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.xxl,
   },
-  title: { fontSize: 22, fontWeight: "600", marginBottom: 4 },
-  subtitle: { fontSize: 14, color: "#666", marginBottom: 20 },
-  error: { color: "#c62828", marginBottom: 12 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-    fontSize: 16,
-  },
-  button: {
-    backgroundColor: "#1565c0",
-    borderRadius: 8,
-    paddingVertical: 14,
+  brandMark: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     alignItems: "center",
-    marginTop: 8,
+    justifyContent: "center",
+    marginBottom: spacing.lg,
   },
-  buttonDisabled: { opacity: 0.7 },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  title: { ...typography.screenTitle, marginBottom: 4 },
+  subtitle: { ...typography.bodyMuted, marginBottom: spacing.xl },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    backgroundColor: colors.errorBg,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  error: { color: colors.error, fontSize: 13, flexShrink: 1 },
 });

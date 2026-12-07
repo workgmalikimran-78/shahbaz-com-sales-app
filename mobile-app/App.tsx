@@ -1,11 +1,12 @@
 import { StatusBar } from "expo-status-bar";
-import { NavigationContainer } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, NavigationContainer } from "@react-navigation/native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/auth/AuthContext";
 import { CartProvider } from "./src/cart/CartContext";
 import { SyncProvider } from "./src/offline/SyncContext";
 import { RootNavigator } from "./src/navigation/RootNavigator";
+import { ThemeProvider, useAppTheme } from "./src/theme";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -17,21 +18,44 @@ const queryClient = new QueryClient({
   },
 });
 
+function AppContent() {
+  const { mode, colors } = useAppTheme();
+
+  const navigationTheme = {
+    ...(mode === "dark" ? DarkTheme : DefaultTheme),
+    colors: {
+      ...(mode === "dark" ? DarkTheme.colors : DefaultTheme.colors),
+      primary: colors.primary,
+      background: colors.background,
+      card: colors.surface,
+      text: colors.textPrimary,
+      border: colors.border,
+      notification: colors.error,
+    },
+  };
+
+  return (
+    <AuthProvider>
+      <SyncProvider>
+        <CartProvider>
+          <NavigationContainer theme={navigationTheme}>
+            <RootNavigator />
+            <StatusBar style={mode === "dark" ? "light" : "dark"} />
+          </NavigationContainer>
+        </CartProvider>
+      </SyncProvider>
+    </AuthProvider>
+  );
+}
+
 export default function App() {
   return (
-    <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <SyncProvider>
-            <CartProvider>
-              <NavigationContainer>
-                <RootNavigator />
-                <StatusBar style="auto" />
-              </NavigationContainer>
-            </CartProvider>
-          </SyncProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </SafeAreaProvider>
+    <ThemeProvider>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <AppContent />
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    </ThemeProvider>
   );
 }
