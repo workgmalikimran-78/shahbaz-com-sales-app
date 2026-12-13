@@ -11,6 +11,7 @@ import { InventoryPage } from "./pages/InventoryPage";
 import { InvoicesPage } from "./pages/InvoicesPage";
 import { PaymentsPage } from "./pages/PaymentsPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { InvoiceReportPage } from "./pages/InvoiceReportPage";
 import { UsersPage } from "./pages/UsersPage";
 import { RolesPage } from "./pages/RolesPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -30,6 +31,7 @@ export function App() {
           <Route path="invoices" element={<InvoicesPage />} />
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports/invoice-report" element={<InvoiceReportPage />} />
           <Route element={<ProtectedRoute requireRole={["SUPER_ADMIN", "ADMIN"]} />}>
             <Route path="users" element={<UsersPage />} />
             <Route path="roles" element={<RolesPage />} />

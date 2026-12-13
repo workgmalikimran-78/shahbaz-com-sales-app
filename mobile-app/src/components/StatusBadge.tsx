@@ -47,6 +47,8 @@ export function syncStageTone(stage: string): BadgeTone {
       return "success";
     case "FAILED":
       return "error";
+    case "DRAFT_SYNCED":
+      return "info";
     default:
       return "warning";
   }

@@ -20,10 +20,12 @@ import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * Written when a receipt is formatted for printing (InvoiceApplicationService.generateReceipt) -
- * this records that the bytes were handed to a client for printing, not that the physical
- * printer actually produced paper (this backend has no visibility into that - see
- * docs/IMPLEMENTATION_PLAN.md Phase 7 for why the transport layer is unverified).
+ * Written when a receipt is formatted for printing (InvoiceApplicationService.generateReceipt,
+ * PaymentApplicationService.generateReceipt) - this records that the bytes were handed to a
+ * client for printing, not that the physical printer actually produced paper (this backend has
+ * no visibility into that - see docs/IMPLEMENTATION_PLAN.md Phase 7 for why the transport layer
+ * is unverified). Exactly one of {@link #invoice}/{@link #payment} is set per row, enforced by
+ * the DB's print_logs_exactly_one_document_check constraint (see V24 migration).
  */
 @Entity
 @Table(name = "print_logs")
@@ -37,9 +39,13 @@ public class PrintLog {
     @UuidGenerator
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "invoice_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "invoice_id")
     private Invoice invoice;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payment_id")
+    private Payment payment;
 
     @Column(name = "printed_by")
     private UUID printedBy;

@@ -2,17 +2,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import type { NavigatorScreenParams } from "@react-navigation/native";
 import { DashboardScreen } from "../screens/DashboardScreen";
-import { CustomersScreen } from "../screens/CustomersScreen";
-import { ProductsScreen } from "../screens/ProductsScreen";
 import { CartScreen } from "../screens/CartScreen";
+import { PaymentsScreen } from "../screens/PaymentsScreen";
 import { MoreStack, type MoreStackParamList } from "./MoreStack";
 import { useAppTheme } from "../theme";
 
 export type MainTabParamList = {
   Dashboard: undefined;
-  Customers: undefined;
-  Products: undefined;
   Cart: undefined;
+  Payments: undefined;
   More: NavigatorScreenParams<MoreStackParamList> | undefined;
 };
 
@@ -20,9 +18,8 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 const TAB_ICONS: Record<keyof MainTabParamList, IconName> = {
   Dashboard: "grid-outline",
-  Customers: "people-outline",
-  Products: "cube-outline",
-  Cart: "cart-outline",
+  Cart: "receipt-outline",
+  Payments: "cash-outline",
   More: "menu-outline",
 };
 
@@ -45,9 +42,8 @@ export function MainTabs() {
       })}
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
-      <Tab.Screen name="Customers" component={CustomersScreen} />
-      <Tab.Screen name="Products" component={ProductsScreen} />
-      <Tab.Screen name="Cart" component={CartScreen} />
+      <Tab.Screen name="Cart" component={CartScreen} options={{ title: "Invoice", tabBarLabel: "Invoice" }} />
+      <Tab.Screen name="Payments" component={PaymentsScreen} />
       <Tab.Screen name="More" component={MoreStack} options={{ headerShown: false }} />
     </Tab.Navigator>
   );

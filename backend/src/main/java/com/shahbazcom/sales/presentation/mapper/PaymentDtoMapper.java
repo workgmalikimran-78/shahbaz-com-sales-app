@@ -23,6 +23,10 @@ public final class PaymentDtoMapper {
                 payment.getReceivedBy() == null ? null : payment.getReceivedBy().getId(),
                 payment.getReceivedBy() == null ? null : payment.getReceivedBy().getFullName(),
                 payment.getNotes(),
+                payment.getDiscountAmount(),
+                payment.getRelatedPayment() == null ? null : payment.getRelatedPayment().getId(),
+                payment.getRelatedPayment() == null ? null : payment.getRelatedPayment().getPaymentNumber(),
+                payment.getPostedAt(),
                 allocations.stream().map(PaymentDtoMapper::toAllocationResponse).toList());
     }
 
@@ -30,6 +34,10 @@ public final class PaymentDtoMapper {
         return new PaymentAllocationResponse(
                 allocation.getInvoice().getId(),
                 allocation.getInvoice().getInvoiceNumber(),
-                allocation.getAllocatedAmount());
+                allocation.getAllocatedAmount(),
+                allocation.getInstrumentType().name(),
+                allocation.getChequeNumber(),
+                allocation.getBankName(),
+                allocation.getClearingDate());
     }
 }

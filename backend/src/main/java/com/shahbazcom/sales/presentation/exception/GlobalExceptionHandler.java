@@ -5,6 +5,7 @@ import com.shahbazcom.sales.application.exception.DuplicateResourceException;
 import com.shahbazcom.sales.application.exception.InsufficientStockException;
 import com.shahbazcom.sales.application.exception.InvalidCredentialsException;
 import com.shahbazcom.sales.application.exception.InvalidRefreshTokenException;
+import com.shahbazcom.sales.application.exception.InvalidPaymentStateException;
 import com.shahbazcom.sales.application.exception.InvalidSaleStateException;
 import com.shahbazcom.sales.application.exception.PasswordResetTokenExpiredException;
 import com.shahbazcom.sales.application.exception.PaymentAllocationException;
@@ -93,6 +94,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidSaleStateException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidSaleState(
             InvalidSaleStateException ex, HttpServletRequest request) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler(InvalidPaymentStateException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidPaymentState(
+            InvalidPaymentStateException ex, HttpServletRequest request) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), request);
     }
 

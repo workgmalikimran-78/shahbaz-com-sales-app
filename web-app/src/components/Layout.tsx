@@ -32,6 +32,7 @@ import SecurityIcon from "@mui/icons-material/Security";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import AssessmentIcon from "@mui/icons-material/Assessment";
+import ListAltIcon from "@mui/icons-material/ListAlt";
 import SettingsIcon from "@mui/icons-material/Settings";
 import NotificationsIcon from "@mui/icons-material/Notifications";
 import LightModeIcon from "@mui/icons-material/LightMode";
@@ -52,6 +53,7 @@ const NAV_ITEMS = [
   { to: "/invoices", label: "Invoices", icon: <ReceiptLongIcon /> },
   { to: "/payments", label: "Payments", icon: <PaymentsIcon /> },
   { to: "/reports", label: "Reports", icon: <AssessmentIcon /> },
+  { to: "/reports/invoice-report", label: "Invoice Report", icon: <ListAltIcon /> },
 ];
 
 const ADMIN_NAV_ITEMS = [

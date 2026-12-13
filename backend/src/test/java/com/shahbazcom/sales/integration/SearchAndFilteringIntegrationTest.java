@@ -191,6 +191,7 @@ class SearchAndFilteringIntegrationTest extends AbstractIntegrationTest {
                                 null,
                                 null,
                                 null,
+                                null,
                                 null),
                         salesmanToken,
                         SaleResponse.class)
@@ -198,7 +199,7 @@ class SearchAndFilteringIntegrationTest extends AbstractIntegrationTest {
         postAction("/api/v1/sales/" + draft.id() + "/post", salesmanToken, SaleResponse.class);
         UUID invoiceId = fetchFirstInvoiceIdForCustomer(salesmanToken, customer.id());
 
-        PaymentResponse payment = post(
+        PaymentResponse paymentDraft = post(
                         "/api/v1/payments",
                         new CreatePaymentRequest(
                                 customer.id(),
@@ -206,9 +207,21 @@ class SearchAndFilteringIntegrationTest extends AbstractIntegrationTest {
                                 com.shahbazcom.sales.domain.model.enums.PaymentMethod.CASH,
                                 null,
                                 null,
-                                java.util.List.of(new CreatePaymentAllocationRequest(invoiceId, new BigDecimal("5.00")))),
+                                null,
+                                null,
+                                null,
+                                java.util.List.of(new CreatePaymentAllocationRequest(
+                                        invoiceId,
+                                        new BigDecimal("5.00"),
+                                        com.shahbazcom.sales.domain.model.enums.PaymentInstrumentType.CASH,
+                                        null,
+                                        null,
+                                        null))),
                         salesmanToken,
                         PaymentResponse.class)
+                .getBody();
+        PaymentResponse payment = postAction(
+                        "/api/v1/payments/" + paymentDraft.id() + "/post", salesmanToken, PaymentResponse.class)
                 .getBody();
 
         // customerId + status filter.
@@ -271,6 +284,7 @@ class SearchAndFilteringIntegrationTest extends AbstractIntegrationTest {
                                 customer.id(),
                                 java.util.List.of(new CreateSaleItemRequest(product.id(), new BigDecimal("5"), null)),
                                 UUID.randomUUID(),
+                                null,
                                 null,
                                 null,
                                 null,

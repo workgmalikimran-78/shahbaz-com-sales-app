@@ -12,4 +12,13 @@ public interface WhatsAppSender {
      */
     DeliveryResult sendInvoiceNotification(
             String toNumber, String customerName, String invoiceNumber, String totalAmount, FileAttachment attachment);
+
+    /**
+     * Sends a payment receipt notification via a pre-approved WhatsApp message template - same
+     * 24-hour customer-service-window rationale as {@link #sendInvoiceNotification}, just a
+     * separate template since the two carry different fixed body parameters. attachment is
+     * nullable: pass null when the PDF could not be generated.
+     */
+    DeliveryResult sendPaymentNotification(
+            String toNumber, String customerName, String paymentNumber, String totalAmount, FileAttachment attachment);
 }

@@ -1,13 +1,15 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { MoreScreen } from "../screens/MoreScreen";
-import { PaymentsScreen } from "../screens/PaymentsScreen";
+import { CustomersScreen } from "../screens/CustomersScreen";
+import { ProductsScreen } from "../screens/ProductsScreen";
 import { HistoryScreen } from "../screens/HistoryScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { useAppTheme } from "../theme";
 
 export type MoreStackParamList = {
   MoreMenu: undefined;
-  Payments: undefined;
+  Customers: undefined;
+  Products: undefined;
   History: undefined;
   Profile: undefined;
 };
@@ -15,9 +17,10 @@ export type MoreStackParamList = {
 const Stack = createNativeStackNavigator<MoreStackParamList>();
 
 /**
- * Groups the less-frequently-used screens (Payments, History, Profile) behind the bottom bar's
- * "More" tab, keeping the primary tab bar at 5 items instead of 7 - standard mobile nav
- * guidance, and what the spec's own suggested pattern implies.
+ * Groups the less-frequently-used screens (Customers, Products, History, Profile) behind the
+ * bottom bar's "More" tab, keeping the primary tab bar at 4 items (Dashboard, Invoice, Payments,
+ * More) - Invoice and Payments now have their own inline customer/product search, so browsing
+ * the full Customers/Products catalogs is no longer a step in the day-to-day sales flow.
  */
 export function MoreStack() {
   const { colors } = useAppTheme();
@@ -30,7 +33,8 @@ export function MoreStack() {
       }}
     >
       <Stack.Screen name="MoreMenu" component={MoreScreen} options={{ title: "More" }} />
-      <Stack.Screen name="Payments" component={PaymentsScreen} options={{ title: "Payments" }} />
+      <Stack.Screen name="Customers" component={CustomersScreen} options={{ title: "Customers" }} />
+      <Stack.Screen name="Products" component={ProductsScreen} options={{ title: "Products" }} />
       <Stack.Screen name="History" component={HistoryScreen} options={{ title: "History" }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile" }} />
     </Stack.Navigator>

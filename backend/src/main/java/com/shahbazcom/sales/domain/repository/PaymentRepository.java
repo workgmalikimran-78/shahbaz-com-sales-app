@@ -15,4 +15,6 @@ public interface PaymentRepository {
     Optional<Payment> findByIdempotencyKey(UUID idempotencyKey);
 
     Page<Payment> findAll(Pageable pageable);
+
+    void deleteById(UUID id);
 }

@@ -102,18 +102,26 @@ export function DashboardScreen() {
       </View>
 
       <View style={styles.quickActions}>
-        <QuickAction icon="cube-outline" label="Products" onPress={() => navigation.navigate("Products")} />
-        <QuickAction icon="cart-outline" label="Cart" onPress={() => navigation.navigate("Cart")} badge={lines.length} />
         <QuickAction
-          icon="cash-outline"
-          label="Payments"
-          onPress={() => navigation.navigate("More", { screen: "Payments" })}
+          icon="cube-outline"
+          label="Products"
+          onPress={() => navigation.navigate("More", { screen: "Products" })}
+        />
+        <QuickAction
+          icon="people-outline"
+          label="Customers"
+          onPress={() => navigation.navigate("More", { screen: "Customers" })}
+        />
+        <QuickAction
+          icon="time-outline"
+          label="History"
+          onPress={() => navigation.navigate("More", { screen: "History" })}
         />
       </View>
 
       {lines.length > 0 && (
         <Card style={styles.cartCard}>
-          <Text style={typography.sectionTitle}>Current Cart</Text>
+          <Text style={typography.sectionTitle}>Current Invoice</Text>
           <Text style={typography.financialValue}>{money(grandTotal)}</Text>
           <Text style={typography.bodyMuted}>{lines.length} item(s) ready to post</Text>
         </Card>
@@ -191,8 +199,8 @@ const makeStyles = (colors: AppColors, typography: AppTypography) => StyleSheet.
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginBottom: spacing.lg },
-  quickActions: { flexDirection: "row", justifyContent: "space-between", marginBottom: spacing.lg },
-  quickAction: { alignItems: "center", flex: 1 },
+  quickActions: { flexDirection: "row", flexWrap: "wrap", marginBottom: spacing.lg },
+  quickAction: { alignItems: "center", width: "20%", marginBottom: spacing.sm },
   quickActionIcon: {
     width: 52,
     height: 52,

@@ -32,8 +32,6 @@ export function MoreScreen() {
   return (
     <View style={styles.container}>
       <Card style={styles.card}>
-        <MenuRow icon="cash-outline" label="Payments" onPress={() => navigation.navigate("Payments")} />
-        <MenuRow icon="time-outline" label="History" onPress={() => navigation.navigate("History")} />
         <MenuRow icon="person-circle-outline" label="Profile" onPress={() => navigation.navigate("Profile")} />
         <MenuRow icon="log-out-outline" label="Log Out" tone="danger" onPress={() => setConfirmingLogout(true)} last />
       </Card>

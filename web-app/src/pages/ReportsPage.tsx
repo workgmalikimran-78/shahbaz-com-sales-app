@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link as RouterLink } from "react-router-dom";
 import DownloadIcon from "@mui/icons-material/Download";
+import ListAltIcon from "@mui/icons-material/ListAlt";
 import {
   Box,
+  Button,
   Card,
   CardContent,
   Grid,
@@ -115,9 +118,12 @@ export function ReportsPage() {
 
   return (
     <Box>
-      <Typography variant="h5" sx={{ mb: 2 }}>
-        Reports
-      </Typography>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Typography variant="h5">Reports</Typography>
+        <Button component={RouterLink} to="/reports/invoice-report" variant="outlined" startIcon={<ListAltIcon />}>
+          Invoice Report
+        </Button>
+      </Stack>
       <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
         <TextField
           label="From"

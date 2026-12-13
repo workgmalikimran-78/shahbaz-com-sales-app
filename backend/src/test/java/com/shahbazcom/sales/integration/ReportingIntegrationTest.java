@@ -81,6 +81,7 @@ class ReportingIntegrationTest extends AbstractIntegrationTest {
                                 null,
                                 null,
                                 null,
+                                null,
                                 null),
                         salesmanToken,
                         SaleResponse.class)
@@ -90,17 +91,29 @@ class ReportingIntegrationTest extends AbstractIntegrationTest {
 
         UUID invoiceId = fetchFirstInvoiceIdForCustomer(salesmanToken, customer.id());
         BigDecimal partialPayment = posted.grandTotal().subtract(new BigDecimal("1.00"));
-        post(
-                "/api/v1/payments",
-                new CreatePaymentRequest(
-                        customer.id(),
-                        partialPayment,
-                        com.shahbazcom.sales.domain.model.enums.PaymentMethod.CASH,
-                        null,
-                        null,
-                        List.of(new CreatePaymentAllocationRequest(invoiceId, partialPayment))),
-                salesmanToken,
-                PaymentResponse.class);
+        PaymentResponse paymentDraft = post(
+                        "/api/v1/payments",
+                        new CreatePaymentRequest(
+                                customer.id(),
+                                partialPayment,
+                                com.shahbazcom.sales.domain.model.enums.PaymentMethod.CASH,
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                                List.of(new CreatePaymentAllocationRequest(
+                                        invoiceId,
+                                        partialPayment,
+                                        com.shahbazcom.sales.domain.model.enums.PaymentInstrumentType.CASH,
+                                        null,
+                                        null,
+                                        null))),
+                        salesmanToken,
+                        PaymentResponse.class)
+                .getBody();
+        // Reporting counts a payment once it's posted, not merely drafted.
+        postAction("/api/v1/payments/" + paymentDraft.id() + "/post", salesmanToken, PaymentResponse.class);
 
         LocalDate today = LocalDate.now();
 

@@ -20,6 +20,12 @@ export async function getProductByBarcode(barcode: string): Promise<Product> {
   return response.data;
 }
 
+/** Used to reconstruct full Product objects for the cart when loading a saved draft invoice for editing. */
+export async function getProduct(id: string): Promise<Product> {
+  const response = await apiClient.get<Product>(`/api/v1/products/${id}`);
+  return response.data;
+}
+
 export async function listProductCategories(): Promise<ProductCategory[]> {
   const response = await apiClient.get<ProductCategory[]>("/api/v1/product-categories");
   return response.data;

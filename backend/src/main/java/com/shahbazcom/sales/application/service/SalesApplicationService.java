@@ -38,6 +38,7 @@ import com.shahbazcom.sales.domain.service.SalesNumberGenerator;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.AuditorAware;
@@ -115,9 +116,7 @@ public class SalesApplicationService {
             }
         }
 
-        Customer customer = customerRepository
-                .findById(command.customerId())
-                .orElseThrow(() -> new ResourceNotFoundException("customer", command.customerId()));
+        Customer customer = resolveCustomer(command.customerId());
         User salesman = userRepository
                 .findById(command.salesmanId())
                 .orElseThrow(() -> new ResourceNotFoundException("user", command.salesmanId()));
@@ -130,21 +129,63 @@ public class SalesApplicationService {
         sale.setOriginalCreatedAt(command.originalCreatedAt());
         sale.setVehicleNo(command.vehicleNo());
         sale.setReferenceNo(command.referenceNo());
-        BigDecimal cartageAmount = command.cartageAmount() == null ? BigDecimal.ZERO : command.cartageAmount();
-        sale.setCartageAmount(cartageAmount);
+        sale.setComments(command.comments());
+        sale.setCartageAmount(command.cartageAmount() == null ? BigDecimal.ZERO : command.cartageAmount());
+
+        applyItems(sale, command.items());
+
+        return saleRepository.save(sale);
+    }
+
+    @Transactional
+    public Sale updateDraft(UUID saleId, CreateSaleCommand command) {
+        Sale sale = getById(saleId);
+        if (!sale.isDraft()) {
+            throw new InvalidSaleStateException(
+                    "Sale " + saleId + " is " + sale.getStatus() + ", only a DRAFT sale can be edited.");
+        }
+
+        Customer customer = resolveCustomer(command.customerId());
+        sale.setCustomer(customer);
+        sale.setVehicleNo(command.vehicleNo());
+        sale.setReferenceNo(command.referenceNo());
+        sale.setComments(command.comments());
+        sale.setCartageAmount(command.cartageAmount() == null ? BigDecimal.ZERO : command.cartageAmount());
+
+        applyItems(sale, command.items());
+
+        return saleRepository.save(sale);
+    }
+
+    @Transactional
+    public void deleteDraft(UUID saleId) {
+        Sale sale = getById(saleId);
+        if (!sale.isDraft()) {
+            throw new InvalidSaleStateException(
+                    "Sale " + saleId + " is " + sale.getStatus() + ", only a DRAFT sale can be deleted.");
+        }
+        // sale_items has ON DELETE CASCADE (see V4 migration) so this removes the line items too.
+        saleRepository.deleteById(saleId);
+    }
+
+    /**
+     * Shared by createDraft/updateDraft - replaces the sale's line items wholesale (orphanRemoval
+     * on Sale.items cascades the delete of whatever was there before) and recomputes
+     * subtotal/discountTotal/taxTotal/grandTotal from the product catalog, same as createDraft
+     * always has: pricing is NEVER trusted from the request, only resolved server-side here.
+     */
+    private void applyItems(Sale sale, List<CreateSaleItemCommand> itemCommands) {
+        sale.getItems().clear();
 
         BigDecimal subtotal = BigDecimal.ZERO;
         BigDecimal discountTotal = BigDecimal.ZERO;
         BigDecimal taxTotal = BigDecimal.ZERO;
 
-        for (CreateSaleItemCommand itemCommand : command.items()) {
+        for (CreateSaleItemCommand itemCommand : itemCommands) {
             Product product = productRepository
                     .findById(itemCommand.productId())
                     .orElseThrow(() -> new ResourceNotFoundException("product", itemCommand.productId()));
 
-            // Pricing is ALWAYS resolved server-side from the product catalog, never trusted
-            // from the request - per the spec, "invoice calculations must be performed and
-            // validated on the backend, not trusted from frontend-submitted totals."
             BigDecimal unitPrice = product.getSalePrice();
             BigDecimal quantity = itemCommand.quantity();
             BigDecimal discount = itemCommand.discountAmount() == null ? BigDecimal.ZERO : itemCommand.discountAmount();
@@ -168,12 +209,17 @@ public class SalesApplicationService {
             taxTotal = taxTotal.add(taxAmount);
         }
 
+        BigDecimal cartageAmount = sale.getCartageAmount() == null ? BigDecimal.ZERO : sale.getCartageAmount();
         sale.setSubtotal(subtotal);
         sale.setDiscountTotal(discountTotal);
         sale.setTaxTotal(taxTotal);
         sale.setGrandTotal(subtotal.subtract(discountTotal).add(taxTotal).add(cartageAmount));
+    }
 
-        return saleRepository.save(sale);
+    private Customer resolveCustomer(UUID customerId) {
+        return customerRepository
+                .findById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("customer", customerId));
     }
 
     public Sale getById(UUID id) {

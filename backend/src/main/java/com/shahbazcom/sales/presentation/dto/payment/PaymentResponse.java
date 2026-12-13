@@ -17,4 +17,8 @@ public record PaymentResponse(
         UUID receivedById,
         String receivedByName,
         String notes,
+        BigDecimal discountAmount,
+        UUID relatedPaymentId,
+        String relatedPaymentNumber,
+        Instant postedAt,
         List<PaymentAllocationResponse> allocations) {}

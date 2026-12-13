@@ -20,5 +20,6 @@ public record SaleResponse(
         String vehicleNo,
         String referenceNo,
         BigDecimal cartageAmount,
+        String comments,
         List<SaleItemResponse> items,
         Instant postedAt) {}

@@ -1,6 +1,11 @@
 package com.shahbazcom.sales.application.service;
 
 import com.shahbazcom.sales.presentation.dto.report.DailySalesPoint;
+import com.shahbazcom.sales.presentation.dto.report.InvoiceReportCategorySummaryResponse;
+import com.shahbazcom.sales.presentation.dto.report.InvoiceReportEntryResponse;
+import com.shahbazcom.sales.presentation.dto.report.InvoiceReportLineItemResponse;
+import com.shahbazcom.sales.presentation.dto.report.InvoiceReportProductSummaryResponse;
+import com.shahbazcom.sales.presentation.dto.report.InvoiceReportResponse;
 import com.shahbazcom.sales.presentation.dto.report.LowStockProductResponse;
 import com.shahbazcom.sales.presentation.dto.report.PaymentCollectionSummaryResponse;
 import com.shahbazcom.sales.presentation.dto.report.ReceivablesAgingResponse;
@@ -8,8 +13,13 @@ import com.shahbazcom.sales.presentation.dto.report.SalesSummaryResponse;
 import com.shahbazcom.sales.presentation.dto.report.SalesmanLeaderboardResponse;
 import com.shahbazcom.sales.presentation.dto.report.TopCustomerResponse;
 import com.shahbazcom.sales.presentation.dto.report.TopProductResponse;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -154,7 +164,7 @@ public class ReportingApplicationService {
                 """
                 SELECT COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total
                 FROM payments
-                WHERE status != 'REVERSED' AND received_at::date BETWEEN ? AND ?
+                WHERE status NOT IN ('REVERSED', 'DRAFT') AND received_at::date BETWEEN ? AND ?
                 """,
                 (rs, rowNum) -> new PaymentCollectionSummaryResponse(rs.getBigDecimal("total"), rs.getLong("cnt")),
                 from,
@@ -180,5 +190,246 @@ public class ReportingApplicationService {
                 from,
                 to,
                 limit);
+    }
+
+    /**
+     * Invoice-level detail report (date range + optional customer/salesman), laid out to match the
+     * legacy paper "Daily Report" column-for-column: customer code, invoice number, customer name,
+     * line items, payment split (cash/cheque with cheque/bank/voucher detail), and a category ->
+     * product quantity breakdown at the bottom (matching the legacy THINNER/TAVITO TOPLAC/AL RAFEEF
+     * groupings). Uses the same JdbcTemplate approach as the rest of this class, but needs two
+     * queries - one for the header+line-item rows (one row per sale item) and one aggregating
+     * payment_allocations per sale - because a single sale can be paid across several
+     * cheques/payments and a flat join between items and payments would duplicate line items per
+     * payment row.
+     */
+    public InvoiceReportResponse invoiceReport(LocalDate from, LocalDate to, UUID customerId, UUID salesmanId) {
+        StringBuilder itemsSql = new StringBuilder(
+                """
+                SELECT s.id AS sale_id, inv.invoice_number, s.posted_at, s.discount_total, s.grand_total, s.comments,
+                       s.vehicle_no,
+                       c.id AS customer_id, c.name AS customer_name, c.customer_code,
+                       u.id AS salesman_id, u.full_name AS salesman_name,
+                       p.sku, p.name AS product_name, pc.name AS category_name,
+                       si.quantity, si.unit_price, si.line_total
+                FROM sales s
+                JOIN customers c ON c.id = s.customer_id
+                JOIN users u ON u.id = s.salesman_id
+                JOIN sale_items si ON si.sale_id = s.id
+                JOIN products p ON p.id = si.product_id
+                LEFT JOIN product_categories pc ON pc.id = p.category_id
+                LEFT JOIN invoices inv ON inv.sale_id = s.id
+                WHERE s.status = 'POSTED' AND s.posted_at::date BETWEEN ? AND ?
+                """);
+        List<Object> itemsArgs = new ArrayList<>(List.of(from, to));
+        if (customerId != null) {
+            itemsSql.append(" AND s.customer_id = ? ");
+            itemsArgs.add(customerId);
+        }
+        if (salesmanId != null) {
+            itemsSql.append(" AND s.salesman_id = ? ");
+            itemsArgs.add(salesmanId);
+        }
+        itemsSql.append(" ORDER BY s.posted_at, s.sale_number, si.created_at ");
+
+        Map<UUID, InvoiceEntryAccumulator> accumulators = new LinkedHashMap<>();
+        jdbcTemplate.query(
+                itemsSql.toString(),
+                rs -> {
+                    UUID saleId = UUID.fromString(rs.getString("sale_id"));
+                    InvoiceEntryAccumulator acc = accumulators.get(saleId);
+                    if (acc == null) {
+                        acc = new InvoiceEntryAccumulator(
+                                saleId,
+                                rs.getString("invoice_number"),
+                                rs.getTimestamp("posted_at").toInstant(),
+                                UUID.fromString(rs.getString("customer_id")),
+                                rs.getString("customer_name"),
+                                rs.getString("customer_code"),
+                                UUID.fromString(rs.getString("salesman_id")),
+                                rs.getString("salesman_name"),
+                                rs.getString("vehicle_no"),
+                                rs.getBigDecimal("discount_total"),
+                                rs.getBigDecimal("grand_total"),
+                                rs.getString("comments"));
+                        accumulators.put(saleId, acc);
+                    }
+                    acc.items.add(new InvoiceReportLineItemResponse(
+                            rs.getString("sku"),
+                            rs.getString("product_name"),
+                            rs.getString("category_name"),
+                            rs.getBigDecimal("quantity"),
+                            rs.getBigDecimal("unit_price"),
+                            rs.getBigDecimal("line_total")));
+                    acc.quantityTotal = acc.quantityTotal.add(rs.getBigDecimal("quantity"));
+                },
+                itemsArgs.toArray());
+
+        StringBuilder paymentsSql = new StringBuilder(
+                """
+                SELECT inv.sale_id AS sale_id,
+                       COALESCE(SUM(CASE WHEN pa.instrument_type = 'CASH' THEN pa.allocated_amount ELSE 0 END), 0) AS cash_total,
+                       COALESCE(SUM(CASE WHEN pa.instrument_type = 'CHEQUE' THEN pa.allocated_amount ELSE 0 END), 0) AS cheque_total,
+                       STRING_AGG(DISTINCT pm.payment_number, ', ') AS payment_numbers,
+                       STRING_AGG(DISTINCT pa.cheque_number, ', ') FILTER (WHERE pa.cheque_number IS NOT NULL) AS cheque_numbers,
+                       STRING_AGG(DISTINCT pa.bank_name, ', ') FILTER (WHERE pa.bank_name IS NOT NULL) AS bank_names,
+                       MIN(pa.clearing_date) AS clearing_date
+                FROM payment_allocations pa
+                JOIN payments pm ON pm.id = pa.payment_id
+                JOIN invoices inv ON inv.id = pa.invoice_id
+                JOIN sales s ON s.id = inv.sale_id
+                WHERE s.status = 'POSTED' AND s.posted_at::date BETWEEN ? AND ?
+                  AND pm.status NOT IN ('REVERSED', 'DRAFT')
+                """);
+        List<Object> paymentsArgs = new ArrayList<>(List.of(from, to));
+        if (customerId != null) {
+            paymentsSql.append(" AND s.customer_id = ? ");
+            paymentsArgs.add(customerId);
+        }
+        if (salesmanId != null) {
+            paymentsSql.append(" AND s.salesman_id = ? ");
+            paymentsArgs.add(salesmanId);
+        }
+        paymentsSql.append(" GROUP BY inv.sale_id ");
+
+        Map<UUID, PaymentAgg> paymentAggs = new HashMap<>();
+        jdbcTemplate.query(
+                paymentsSql.toString(),
+                rs -> {
+                    paymentAggs.put(
+                            UUID.fromString(rs.getString("sale_id")),
+                            new PaymentAgg(
+                                    rs.getBigDecimal("cash_total"),
+                                    rs.getBigDecimal("cheque_total"),
+                                    rs.getString("payment_numbers"),
+                                    rs.getString("cheque_numbers"),
+                                    rs.getString("bank_names"),
+                                    rs.getDate("clearing_date") != null
+                                            ? rs.getDate("clearing_date").toLocalDate()
+                                            : null));
+                },
+                paymentsArgs.toArray());
+
+        List<InvoiceReportEntryResponse> entries = new ArrayList<>();
+        Map<String, CategoryAccumulator> categoryTotals = new LinkedHashMap<>();
+        BigDecimal grandAmount = BigDecimal.ZERO;
+        BigDecimal grandDiscount = BigDecimal.ZERO;
+        BigDecimal grandCash = BigDecimal.ZERO;
+        BigDecimal grandCheque = BigDecimal.ZERO;
+
+        for (InvoiceEntryAccumulator acc : accumulators.values()) {
+            PaymentAgg agg = paymentAggs.getOrDefault(acc.saleId, PaymentAgg.EMPTY);
+            entries.add(new InvoiceReportEntryResponse(
+                    acc.saleId,
+                    acc.invoiceNumber,
+                    acc.postedAt,
+                    acc.customerId,
+                    acc.customerName,
+                    acc.customerCode,
+                    acc.salesmanId,
+                    acc.salesmanName,
+                    acc.vehicleNo,
+                    acc.items,
+                    acc.quantityTotal,
+                    acc.grandTotal,
+                    acc.discountTotal,
+                    agg.cashTotal(),
+                    agg.chequeTotal(),
+                    agg.paymentNumbers(),
+                    agg.chequeNumbers(),
+                    agg.bankNames(),
+                    agg.clearingDate(),
+                    acc.remarks));
+            grandAmount = grandAmount.add(acc.grandTotal);
+            grandDiscount = grandDiscount.add(acc.discountTotal);
+            grandCash = grandCash.add(agg.cashTotal());
+            grandCheque = grandCheque.add(agg.chequeTotal());
+            for (InvoiceReportLineItemResponse item : acc.items) {
+                String categoryName = item.categoryName() != null ? item.categoryName() : "Uncategorized";
+                CategoryAccumulator catAcc =
+                        categoryTotals.computeIfAbsent(categoryName, CategoryAccumulator::new);
+                catAcc.totalQty = catAcc.totalQty.add(item.quantity());
+                catAcc.productTotals.merge(item.productName(), item.quantity(), BigDecimal::add);
+            }
+        }
+
+        List<InvoiceReportCategorySummaryResponse> categorySummary = categoryTotals.values().stream()
+                .map(cat -> new InvoiceReportCategorySummaryResponse(
+                        cat.categoryName,
+                        cat.totalQty,
+                        cat.productTotals.entrySet().stream()
+                                .map(e -> new InvoiceReportProductSummaryResponse(e.getKey(), e.getValue()))
+                                .toList()))
+                .toList();
+
+        return new InvoiceReportResponse(
+                entries, categorySummary, grandAmount, grandDiscount, grandCash, grandCheque);
+    }
+
+    /** Mutable header + line-items accumulator while grouping the items query's flat rows by sale. */
+    private static final class InvoiceEntryAccumulator {
+        private final UUID saleId;
+        private final String invoiceNumber;
+        private final java.time.Instant postedAt;
+        private final UUID customerId;
+        private final String customerName;
+        private final String customerCode;
+        private final UUID salesmanId;
+        private final String salesmanName;
+        private final String vehicleNo;
+        private final BigDecimal discountTotal;
+        private final BigDecimal grandTotal;
+        private final String remarks;
+        private final List<InvoiceReportLineItemResponse> items = new ArrayList<>();
+        private BigDecimal quantityTotal = BigDecimal.ZERO;
+
+        private InvoiceEntryAccumulator(
+                UUID saleId,
+                String invoiceNumber,
+                java.time.Instant postedAt,
+                UUID customerId,
+                String customerName,
+                String customerCode,
+                UUID salesmanId,
+                String salesmanName,
+                String vehicleNo,
+                BigDecimal discountTotal,
+                BigDecimal grandTotal,
+                String remarks) {
+            this.saleId = saleId;
+            this.invoiceNumber = invoiceNumber;
+            this.postedAt = postedAt;
+            this.customerId = customerId;
+            this.customerName = customerName;
+            this.customerCode = customerCode;
+            this.salesmanId = salesmanId;
+            this.salesmanName = salesmanName;
+            this.vehicleNo = vehicleNo;
+            this.discountTotal = discountTotal;
+            this.grandTotal = grandTotal;
+            this.remarks = remarks;
+        }
+    }
+
+    /** Mutable category -> product quantity accumulator for the bottom-of-report summary. */
+    private static final class CategoryAccumulator {
+        private final String categoryName;
+        private final Map<String, BigDecimal> productTotals = new LinkedHashMap<>();
+        private BigDecimal totalQty = BigDecimal.ZERO;
+
+        private CategoryAccumulator(String categoryName) {
+            this.categoryName = categoryName;
+        }
+    }
+
+    private record PaymentAgg(
+            BigDecimal cashTotal,
+            BigDecimal chequeTotal,
+            String paymentNumbers,
+            String chequeNumbers,
+            String bankNames,
+            LocalDate clearingDate) {
+        private static final PaymentAgg EMPTY =
+                new PaymentAgg(BigDecimal.ZERO, BigDecimal.ZERO, null, null, null, null);
     }
 }

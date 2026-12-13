@@ -84,7 +84,7 @@ class InvoiceDocumentsIntegrationTest extends AbstractIntegrationTest {
                         "/api/v1/sales",
                         new CreateSaleRequest(
                                 customer.id(), List.of(new CreateSaleItemRequest(product.id(), new BigDecimal("2"), null)),
-                                null, null, null, null, null, null),
+                                null, null, null, null, null, null, null),
                         salesmanToken,
                         SaleResponse.class)
                 .getBody();

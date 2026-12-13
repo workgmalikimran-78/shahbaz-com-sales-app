@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.shahbazcom.sales.domain.model.enums.PaymentInstrumentType;
 import com.shahbazcom.sales.domain.model.enums.PaymentMethod;
 import com.shahbazcom.sales.presentation.dto.auth.LoginRequest;
 import com.shahbazcom.sales.presentation.dto.auth.LoginResponse;
@@ -104,6 +105,7 @@ class SalesAndPaymentsIntegrationTest extends AbstractIntegrationTest {
                         null,
                         null,
                         null,
+                        null,
                         null),
                 salesmanToken,
                 SaleResponse.class);
@@ -146,7 +148,7 @@ class SalesAndPaymentsIntegrationTest extends AbstractIntegrationTest {
         assertThat(ledgerAfterSale.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(ledgerAfterSale.getBody()).contains("\"entryType\":\"DEBIT\"");
 
-        // Now collect a full payment against that invoice.
+        // Drafting a payment collection slip does not move the invoice/ledger yet.
         ResponseEntity<PaymentResponse> paymentResponse = post(
                 "/api/v1/payments",
                 new CreatePaymentRequest(
@@ -155,12 +157,22 @@ class SalesAndPaymentsIntegrationTest extends AbstractIntegrationTest {
                         PaymentMethod.CASH,
                         null,
                         null,
-                        List.of(new CreatePaymentAllocationRequest(invoiceId, new BigDecimal("11.00")))),
+                        null,
+                        null,
+                        null,
+                        List.of(new CreatePaymentAllocationRequest(
+                                invoiceId, new BigDecimal("11.00"), PaymentInstrumentType.CASH, null, null, null))),
                 salesmanToken,
                 PaymentResponse.class);
         assertThat(paymentResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(paymentResponse.getBody().status()).isEqualTo("ALLOCATED");
+        assertThat(paymentResponse.getBody().status()).isEqualTo("DRAFT");
         assertThat(paymentResponse.getBody().paymentNumber()).startsWith("PMT-");
+
+        // Posting the draft is what actually settles the invoice and ledger.
+        ResponseEntity<PaymentResponse> postedPaymentResponse = postAction(
+                "/api/v1/payments/" + paymentResponse.getBody().id() + "/post", salesmanToken, PaymentResponse.class);
+        assertThat(postedPaymentResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(postedPaymentResponse.getBody().status()).isEqualTo("ALLOCATED");
 
         ResponseEntity<InvoiceResponse> invoiceAfterPayment = restTemplate.exchange(
                 "/api/v1/invoices/" + invoiceId, HttpMethod.GET, authorized(salesmanToken), InvoiceResponse.class);

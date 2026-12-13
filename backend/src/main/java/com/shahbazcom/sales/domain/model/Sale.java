@@ -73,6 +73,9 @@ public class Sale extends Auditable {
     @Column(name = "cartage_amount", nullable = false)
     private BigDecimal cartageAmount = BigDecimal.ZERO;
 
+    @Column(length = 1000)
+    private String comments;
+
     @Column(name = "idempotency_key", unique = true)
     private UUID idempotencyKey;
 

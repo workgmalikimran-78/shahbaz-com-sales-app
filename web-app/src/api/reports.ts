@@ -54,6 +54,58 @@ export interface SalesmanLeaderboardEntry {
   saleCount: number;
 }
 
+export interface InvoiceReportLineItem {
+  sku: string | null;
+  productName: string;
+  categoryName: string | null;
+  quantity: string;
+  unitPrice: string;
+  lineTotal: string;
+}
+
+export interface InvoiceReportEntry {
+  saleId: string;
+  invoiceNumber: string | null;
+  postedAt: string;
+  customerId: string;
+  customerName: string;
+  customerCode: string | null;
+  salesmanId: string;
+  salesmanName: string;
+  vehicleNo: string | null;
+  items: InvoiceReportLineItem[];
+  quantityTotal: string;
+  grandTotal: string;
+  discountTotal: string;
+  cashTotal: string;
+  chequeTotal: string;
+  paymentNumbers: string | null;
+  chequeNumbers: string | null;
+  bankNames: string | null;
+  chequeClearingDate: string | null;
+  remarks: string | null;
+}
+
+export interface InvoiceReportProductSummary {
+  productName: string;
+  quantityTotal: string;
+}
+
+export interface InvoiceReportCategorySummary {
+  categoryName: string;
+  quantityTotal: string;
+  products: InvoiceReportProductSummary[];
+}
+
+export interface InvoiceReport {
+  entries: InvoiceReportEntry[];
+  categorySummary: InvoiceReportCategorySummary[];
+  grandAmountTotal: string;
+  grandDiscountTotal: string;
+  grandCashTotal: string;
+  grandChequeTotal: string;
+}
+
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -114,6 +166,18 @@ export async function getSalesmanLeaderboard(
 ): Promise<SalesmanLeaderboardEntry[]> {
   const response = await apiClient.get<SalesmanLeaderboardEntry[]>("/api/v1/reports/salesman-leaderboard", {
     params: { from, to, limit },
+  });
+  return response.data;
+}
+
+export async function getInvoiceReport(
+  from: string,
+  to: string,
+  customerId?: string,
+  salesmanId?: string,
+): Promise<InvoiceReport> {
+  const response = await apiClient.get<InvoiceReport>("/api/v1/reports/invoice-report", {
+    params: { from, to, customerId, salesmanId },
   });
   return response.data;
 }

@@ -172,7 +172,22 @@ export interface InvoiceWhatsAppResult {
   whatsappError: string | null;
 }
 
-export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "OTHER";
+export interface PaymentEmailResult {
+  customerEmail: string | null;
+  customerEmailSent: boolean;
+  customerEmailError: string | null;
+  adminEmail: string | null;
+  adminEmailSent: boolean;
+  adminEmailError: string | null;
+}
+
+export interface PaymentWhatsAppResult {
+  whatsappNumber: string | null;
+  whatsappSent: boolean;
+  whatsappError: string | null;
+}
+
+export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "MIXED" | "OTHER";
 
 export interface PaymentAllocation {
   invoiceId: string;
@@ -187,7 +202,7 @@ export interface Payment {
   customerName: string;
   amount: string;
   paymentMethod: PaymentMethod;
-  status: "RECORDED" | "ALLOCATED" | "REVERSED";
+  status: "DRAFT" | "RECORDED" | "ALLOCATED" | "REVERSED";
   receivedAt: string;
   receivedById: string | null;
   receivedByName: string | null;

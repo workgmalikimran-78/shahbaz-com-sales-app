@@ -15,4 +15,6 @@ public interface SaleRepository {
     Optional<Sale> findByIdempotencyKey(UUID idempotencyKey);
 
     Page<Sale> findAll(Pageable pageable);
+
+    void deleteById(UUID id);
 }

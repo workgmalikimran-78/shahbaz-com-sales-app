@@ -15,4 +15,7 @@ public interface PaymentAllocationRepository {
 
     /** Sum of allocated_amount already recorded against this invoice (zero if none). */
     BigDecimal sumAllocatedByInvoiceId(UUID invoiceId);
+
+    /** Removes every allocation on a payment - used to replace a DRAFT payment's lines wholesale on edit/delete. */
+    void deleteAllByPaymentId(UUID paymentId);
 }

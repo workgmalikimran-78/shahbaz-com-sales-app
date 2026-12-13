@@ -10,6 +10,37 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      @media print {
+        .MuiAppBar-root,
+        .MuiDrawer-root,
+        .no-print {
+          display: none !important;
+        }
+        @page {
+          size: landscape;
+          margin: 8mm;
+        }
+        /* The invoice report's table has 16 columns (matching the legacy paper "Daily Report"
+           layout) - without a forced compact/fixed layout the browser sizes columns to content
+           and silently clips everything past the page's right edge instead of wrapping. */
+        .invoice-report-print-area {
+          width: 100% !important;
+          box-shadow: none !important;
+        }
+        .invoice-report-print-area table {
+          font-size: 8px !important;
+        }
+        .invoice-report-print-area th,
+        .invoice-report-print-area td {
+          padding: 2px 4px !important;
+          /* Without this, Chrome/Safari drop the header row's light background tint on print
+             regardless of the "print backgrounds" dialog setting. */
+          print-color-adjust: exact !important;
+          -webkit-print-color-adjust: exact !important;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

@@ -87,7 +87,7 @@ class WhatsAppBusinessApiSenderTest {
 
         WhatsAppBusinessApiSender sender = new WhatsAppBusinessApiSender(
                 builder, "https://graph.facebook.com/v20.0", "1234567890", "test-access-token",
-                "invoice_notification", "en_US");
+                "invoice_notification", "payment_notification", "en_US");
         FileAttachment pdf = new FileAttachment(
                 "INV-000042.pdf", "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8), "application/pdf");
 
@@ -98,13 +98,75 @@ class WhatsAppBusinessApiSenderTest {
         server.verify();
     }
 
+    /** Same two-step flow as invoice notifications, but against the separate payment template name. */
+    @Test
+    void sendsThePaymentReceiptAsATemplateDocumentHeaderUsingThePaymentTemplate() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo("https://graph.facebook.com/v20.0/1234567890/media"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(
+                        """
+                        {"id":"media-id-456"}
+                        """,
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://graph.facebook.com/v20.0/1234567890/messages"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content()
+                        .json(
+                                """
+                                {
+                                  "messaging_product": "whatsapp",
+                                  "to": "15551234567",
+                                  "type": "template",
+                                  "template": {
+                                    "name": "payment_notification",
+                                    "language": {"code": "en_US"},
+                                    "components": [
+                                      {
+                                        "type": "header",
+                                        "parameters": [
+                                          {"type": "document", "document": {"id": "media-id-456", "filename": "PMT-000007.pdf"}}
+                                        ]
+                                      },
+                                      {
+                                        "type": "body",
+                                        "parameters": [
+                                          {"type": "text", "text": "Jane Doe"},
+                                          {"type": "text", "text": "PMT-000007"},
+                                          {"type": "text", "text": "400.00"}
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                                """))
+                .andRespond(withSuccess(
+                        """
+                        {"messages":[{"id":"wamid.PMT456"}]}
+                        """,
+                        MediaType.APPLICATION_JSON));
+
+        WhatsAppBusinessApiSender sender = new WhatsAppBusinessApiSender(
+                builder, "https://graph.facebook.com/v20.0", "1234567890", "test-access-token",
+                "invoice_notification", "payment_notification", "en_US");
+        FileAttachment pdf = new FileAttachment(
+                "PMT-000007.pdf", "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8), "application/pdf");
+
+        DeliveryResult result = sender.sendPaymentNotification("15551234567", "Jane Doe", "PMT-000007", "400.00", pdf);
+
+        assertThat(result.success()).isTrue();
+        assertThat(result.providerMessageId()).isEqualTo("wamid.PMT456");
+        server.verify();
+    }
+
     @Test
     void returnsAFailureWithoutMakingAnyHttpCallWhenCredentialsAreUnset() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
 
         WhatsAppBusinessApiSender sender = new WhatsAppBusinessApiSender(
-                builder, "https://graph.facebook.com/v20.0", "", "", "invoice_notification", "en_US");
+                builder, "https://graph.facebook.com/v20.0", "", "", "invoice_notification", "payment_notification", "en_US");
         FileAttachment pdf = new FileAttachment(
                 "INV-000042.pdf", "%PDF-1.4 fake".getBytes(StandardCharsets.UTF_8), "application/pdf");
 
@@ -122,7 +184,7 @@ class WhatsAppBusinessApiSenderTest {
 
         WhatsAppBusinessApiSender sender = new WhatsAppBusinessApiSender(
                 builder, "https://graph.facebook.com/v20.0", "1234567890", "test-access-token",
-                "invoice_notification", "en_US");
+                "invoice_notification", "payment_notification", "en_US");
 
         DeliveryResult result = sender.sendInvoiceNotification("15551234567", "Jane Doe", "INV-000042", "1500.00", null);
 

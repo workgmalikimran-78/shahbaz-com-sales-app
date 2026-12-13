@@ -14,4 +14,5 @@ public record CreateSaleCommand(
         Instant originalCreatedAt,
         String vehicleNo,
         String referenceNo,
-        BigDecimal cartageAmount) {}
+        BigDecimal cartageAmount,
+        String comments) {}

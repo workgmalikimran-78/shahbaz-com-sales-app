@@ -6,7 +6,7 @@ import * as Sharing from "expo-sharing";
 import { useAuth } from "../auth/AuthContext";
 import { extractErrorMessage } from "../api/client";
 import { downloadInvoicePdf, listInvoices, sendInvoiceEmail, sendInvoiceWhatsApp } from "../api/invoices";
-import { listPayments } from "../api/payments";
+import { downloadPaymentPdf, listPayments, sendPaymentEmail, sendPaymentWhatsApp } from "../api/payments";
 import { useSync } from "../offline/SyncContext";
 import { PaginatedFlatList } from "../components/PaginatedFlatList";
 import { Card } from "../components/Card";
@@ -51,6 +51,9 @@ export function HistoryScreen() {
   const [printingId, setPrintingId] = useState<string | null>(null);
   const [emailingId, setEmailingId] = useState<string | null>(null);
   const [whatsAppingId, setWhatsAppingId] = useState<string | null>(null);
+  const [printingPaymentId, setPrintingPaymentId] = useState<string | null>(null);
+  const [emailingPaymentId, setEmailingPaymentId] = useState<string | null>(null);
+  const [whatsAppingPaymentId, setWhatsAppingPaymentId] = useState<string | null>(null);
 
   // Invoice filters
   const [invoiceSearch, setInvoiceSearch] = useState("");
@@ -173,6 +176,59 @@ export function HistoryScreen() {
     }
   }
 
+  async function handlePrintPayment(payment: PaymentResponse) {
+    setPrintingPaymentId(payment.id);
+    try {
+      const fileUri = await downloadPaymentPdf(payment.id, payment.paymentNumber ?? payment.id);
+      const available = await Sharing.isAvailableAsync();
+      if (!available) {
+        Alert.alert("Not available", "Sharing/printing isn't available on this device.");
+        return;
+      }
+      await Sharing.shareAsync(fileUri, {
+        mimeType: "application/pdf",
+        dialogTitle: payment.paymentNumber ?? "Payment receipt",
+      });
+    } catch (error) {
+      Alert.alert("Could not open receipt", extractErrorMessage(error));
+    } finally {
+      setPrintingPaymentId(null);
+    }
+  }
+
+  async function handleEmailPayment(payment: PaymentResponse) {
+    setEmailingPaymentId(payment.id);
+    try {
+      const result = await sendPaymentEmail(payment.id);
+      const lines = [
+        result.customerEmailSent
+          ? `Sent to customer (${result.customerEmail})`
+          : `Customer: ${result.customerEmailError}`,
+        result.adminEmailSent ? `Sent to admin (${result.adminEmail})` : `Admin: ${result.adminEmailError}`,
+      ];
+      Alert.alert("Email receipt", lines.join("\n"));
+    } catch (error) {
+      Alert.alert("Could not send email", extractErrorMessage(error));
+    } finally {
+      setEmailingPaymentId(null);
+    }
+  }
+
+  async function handleWhatsAppPayment(payment: PaymentResponse) {
+    setWhatsAppingPaymentId(payment.id);
+    try {
+      const result = await sendPaymentWhatsApp(payment.id);
+      Alert.alert(
+        "WhatsApp receipt",
+        result.whatsappSent ? `Sent to ${result.whatsappNumber}` : result.whatsappError ?? "Could not send.",
+      );
+    } catch (error) {
+      Alert.alert("Could not send WhatsApp message", extractErrorMessage(error));
+    } finally {
+      setWhatsAppingPaymentId(null);
+    }
+  }
+
   function renderInvoice({ item }: { item: InvoiceResponse }) {
     return (
       <Card style={styles.row}>
@@ -211,6 +267,26 @@ export function HistoryScreen() {
         {item.allocations.length > 0 && (
           <Text style={typography.bodyMuted}>Applied to: {item.allocations.map((a) => a.invoiceNumber).join(", ")}</Text>
         )}
+        <View style={styles.invoiceActions}>
+          <InvoiceAction
+            icon="print-outline"
+            label="Print"
+            loading={printingPaymentId === item.id}
+            onPress={() => handlePrintPayment(item)}
+          />
+          <InvoiceAction
+            icon="mail-outline"
+            label="Email"
+            loading={emailingPaymentId === item.id}
+            onPress={() => handleEmailPayment(item)}
+          />
+          <InvoiceAction
+            icon="logo-whatsapp"
+            label="WhatsApp"
+            loading={whatsAppingPaymentId === item.id}
+            onPress={() => handleWhatsAppPayment(item)}
+          />
+        </View>
       </Card>
     );
   }

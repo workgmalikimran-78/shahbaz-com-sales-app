@@ -52,7 +52,7 @@ public class Payment extends Auditable {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private PaymentStatus status = PaymentStatus.RECORDED;
+    private PaymentStatus status = PaymentStatus.DRAFT;
 
     @Column(name = "idempotency_key", unique = true)
     private UUID idempotencyKey;
@@ -64,10 +64,24 @@ public class Payment extends Auditable {
     @Column(length = 500)
     private String notes;
 
+    @Column(name = "discount_amount", nullable = false)
+    private BigDecimal discountAmount = BigDecimal.ZERO;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "related_payment_id")
+    private Payment relatedPayment;
+
+    @Column(name = "posted_at")
+    private Instant postedAt;
+
     @Version
     private long version;
 
     public BigDecimal unallocatedAmount(BigDecimal alreadyAllocated) {
         return amount.subtract(alreadyAllocated);
+    }
+
+    public boolean isDraft() {
+        return status == PaymentStatus.DRAFT;
     }
 }

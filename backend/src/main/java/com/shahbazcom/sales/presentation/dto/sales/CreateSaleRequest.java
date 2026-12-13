@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -25,4 +26,5 @@ public record CreateSaleRequest(
         Instant originalCreatedAt,
         String vehicleNo,
         String referenceNo,
-        @PositiveOrZero BigDecimal cartageAmount) {}
+        @PositiveOrZero BigDecimal cartageAmount,
+        @Size(max = 1000) String comments) {}

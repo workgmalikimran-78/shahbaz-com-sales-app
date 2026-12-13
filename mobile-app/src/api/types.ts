@@ -73,6 +73,7 @@ export interface CreateSaleRequest {
   vehicleNo?: string | null;
   referenceNo?: string | null;
   cartageAmount?: number | null;
+  comments?: string | null;
 }
 
 export interface SaleItemResponse {
@@ -107,6 +108,7 @@ export interface SaleResponse {
   vehicleNo: string | null;
   referenceNo: string | null;
   cartageAmount: string;
+  comments: string | null;
   items: SaleItemResponse[];
   postedAt: string | null;
 }
@@ -140,11 +142,32 @@ export interface InvoiceWhatsAppResult {
   whatsappError: string | null;
 }
 
-export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "OTHER";
+export interface PaymentEmailResult {
+  customerEmail: string | null;
+  customerEmailSent: boolean;
+  customerEmailError: string | null;
+  adminEmail: string | null;
+  adminEmailSent: boolean;
+  adminEmailError: string | null;
+}
+
+export interface PaymentWhatsAppResult {
+  whatsappNumber: string | null;
+  whatsappSent: boolean;
+  whatsappError: string | null;
+}
+
+export type PaymentMethod = "CASH" | "BANK_TRANSFER" | "CHEQUE" | "MIXED" | "OTHER";
+
+export type PaymentInstrumentType = "CASH" | "CHEQUE";
 
 export interface CreatePaymentAllocationRequest {
   invoiceId: string;
   amount: number;
+  instrumentType: PaymentInstrumentType;
+  chequeNumber?: string | null;
+  bankName?: string | null;
+  clearingDate?: string | null;
 }
 
 export interface CreatePaymentRequest {
@@ -152,6 +175,10 @@ export interface CreatePaymentRequest {
   amount: number;
   paymentMethod: PaymentMethod;
   idempotencyKey: string;
+  notes?: string | null;
+  discountAmount?: number | null;
+  relatedPaymentId?: string | null;
+  receivedAt?: string | null;
   allocations: CreatePaymentAllocationRequest[];
 }
 
@@ -159,6 +186,10 @@ export interface PaymentAllocationResponse {
   invoiceId: string;
   invoiceNumber: string;
   allocatedAmount: string;
+  instrumentType: PaymentInstrumentType;
+  chequeNumber: string | null;
+  bankName: string | null;
+  clearingDate: string | null;
 }
 
 export interface PaymentResponse {
@@ -168,9 +199,14 @@ export interface PaymentResponse {
   customerName: string;
   amount: string;
   paymentMethod: PaymentMethod;
-  status: "RECORDED" | "ALLOCATED" | "REVERSED";
+  status: "DRAFT" | "RECORDED" | "ALLOCATED" | "REVERSED";
   receivedAt: string;
   receivedById: string | null;
   receivedByName: string | null;
+  notes: string | null;
+  discountAmount: string;
+  relatedPaymentId: string | null;
+  relatedPaymentNumber: string | null;
+  postedAt: string | null;
   allocations: PaymentAllocationResponse[];
 }

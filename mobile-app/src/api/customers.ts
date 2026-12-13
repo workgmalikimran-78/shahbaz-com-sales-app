@@ -23,3 +23,9 @@ export async function searchCustomers(
   });
   return response.data;
 }
+
+/** Used to reconstruct the full Customer when loading a saved draft invoice for editing. */
+export async function getCustomer(id: string): Promise<Customer> {
+  const response = await apiClient.get<Customer>(`/api/v1/customers/${id}`);
+  return response.data;
+}

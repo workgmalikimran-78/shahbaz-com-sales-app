@@ -2,9 +2,25 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthContext";
+import { deletePayment } from "../api/payments";
+import { deleteSale } from "../api/sales";
 import { isOnline as checkIsOnline } from "./network";
-import { enqueuePendingSale, listPendingSales, retryPendingSale } from "./pendingSalesStore";
-import { enqueuePendingPayment, listPendingPayments, retryPendingPayment } from "./pendingPaymentsStore";
+import {
+  createPendingSale,
+  discardPendingSale,
+  listPendingSales,
+  markSalePosting,
+  retryPendingSale,
+  updatePendingSale,
+} from "./pendingSalesStore";
+import {
+  createPendingPayment,
+  discardPendingPayment,
+  listPendingPayments,
+  markPaymentPosting,
+  retryPendingPayment,
+  updatePendingPayment,
+} from "./pendingPaymentsStore";
 import { syncPendingPayments, syncPendingSales } from "./syncEngine";
 import type {
   PendingPayment,
@@ -22,20 +38,44 @@ interface SyncContextValue {
   isSyncing: boolean;
   isOnline: boolean;
   pendingCount: number;
-  enqueueSale: (
+  /** Creates a new draft invoice (existingId omitted) or saves edits to one still-DRAFT (existingId given) - never posts it. */
+  saveDraftSale: (
     customerId: string,
     customerName: string,
     items: PendingSaleItem[],
     estimatedGrandTotal: number,
-    extras?: { vehicleNo?: string | null; referenceNo?: string | null; cartageAmount?: number | null },
+    extras?: {
+      vehicleNo?: string | null;
+      referenceNo?: string | null;
+      cartageAmount?: number | null;
+      comments?: string | null;
+      invoiceDate?: string | null;
+      existingId?: string;
+    },
   ) => Promise<void>;
-  enqueuePayment: (
+  /** Marks a saved draft invoice to be posted - generates the invoice and updates stock/ledger once synced. */
+  postDraftSale: (id: string) => Promise<void>;
+  /** Discards a draft invoice permanently (best-effort deletes it server-side first if it had already synced). */
+  discardDraftSale: (id: string) => Promise<void>;
+  /** Creates a new draft slip (existingId omitted) or saves edits to one still-DRAFT (existingId given) - never posts it. */
+  saveDraftPayment: (
     customerId: string,
     customerName: string,
     amount: number,
     paymentMethod: PendingPaymentMethod,
     allocations: PendingPaymentAllocation[],
+    extras?: {
+      notes?: string | null;
+      discountAmount?: number | null;
+      relatedPaymentId?: string | null;
+      paymentDate?: string | null;
+      existingId?: string;
+    },
   ) => Promise<void>;
+  /** Marks a saved draft to be posted - settles the invoice/ledger once synced. */
+  postDraftPayment: (id: string) => Promise<void>;
+  /** Discards a draft permanently (best-effort deletes it server-side first if it had already synced). */
+  discardDraftPayment: (id: string) => Promise<void>;
   syncNow: () => Promise<void>;
   retrySale: (id: string) => Promise<void>;
   retryPayment: (id: string) => Promise<void>;
@@ -138,27 +178,76 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh, syncNow]);
 
-  const enqueueSale = useCallback(
+  const saveDraftSale = useCallback(
     async (
       customerId: string,
       customerName: string,
       items: PendingSaleItem[],
       estimatedGrandTotal: number,
-      extras?: { vehicleNo?: string | null; referenceNo?: string | null; cartageAmount?: number | null },
+      extras?: {
+        vehicleNo?: string | null;
+        referenceNo?: string | null;
+        cartageAmount?: number | null;
+        comments?: string | null;
+        invoiceDate?: string | null;
+        existingId?: string;
+      },
     ) => {
-      await enqueuePendingSale(
-        customerId,
-        customerName,
-        items,
-        estimatedGrandTotal,
-        extras?.vehicleNo ?? null,
-        extras?.referenceNo ?? null,
-        extras?.cartageAmount ?? null,
-      );
+      if (extras?.existingId) {
+        await updatePendingSale(
+          extras.existingId,
+          customerId,
+          customerName,
+          items,
+          estimatedGrandTotal,
+          extras?.vehicleNo ?? null,
+          extras?.referenceNo ?? null,
+          extras?.cartageAmount ?? null,
+          extras?.comments ?? null,
+        );
+      } else {
+        await createPendingSale(
+          customerId,
+          customerName,
+          items,
+          estimatedGrandTotal,
+          extras?.vehicleNo ?? null,
+          extras?.referenceNo ?? null,
+          extras?.cartageAmount ?? null,
+          extras?.comments ?? null,
+          extras?.invoiceDate ?? null,
+        );
+      }
       await refresh();
       void syncNow();
     },
     [refresh, syncNow],
+  );
+
+  const postDraftSale = useCallback(
+    async (id: string) => {
+      await markSalePosting(id);
+      await refresh();
+      void syncNow();
+    },
+    [refresh, syncNow],
+  );
+
+  const discardDraftSale = useCallback(
+    async (id: string) => {
+      const existing = pendingSales.find((sale) => sale.id === id);
+      if (existing?.serverSaleId && (await checkIsOnline())) {
+        try {
+          await deleteSale(existing.serverSaleId);
+        } catch {
+          // Best-effort - an orphaned server-side draft is harmless (it never posts, so it
+          // never touches stock or the invoice/ledger); the local row is removed regardless.
+        }
+      }
+      await discardPendingSale(id);
+      await refresh();
+    },
+    [pendingSales, refresh],
   );
 
   const retrySale = useCallback(
@@ -170,19 +259,75 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [refresh, syncNow],
   );
 
-  const enqueuePayment = useCallback(
+  const saveDraftPayment = useCallback(
     async (
       customerId: string,
       customerName: string,
       amount: number,
       paymentMethod: PendingPaymentMethod,
       allocations: PendingPaymentAllocation[],
+      extras?: {
+        notes?: string | null;
+        discountAmount?: number | null;
+        relatedPaymentId?: string | null;
+        paymentDate?: string | null;
+        existingId?: string;
+      },
     ) => {
-      await enqueuePendingPayment(customerId, customerName, amount, paymentMethod, allocations);
+      if (extras?.existingId) {
+        await updatePendingPayment(
+          extras.existingId,
+          amount,
+          paymentMethod,
+          allocations,
+          extras?.notes ?? null,
+          extras?.discountAmount ?? null,
+          extras?.relatedPaymentId ?? null,
+          extras?.paymentDate ?? null,
+        );
+      } else {
+        await createPendingPayment(
+          customerId,
+          customerName,
+          amount,
+          paymentMethod,
+          allocations,
+          extras?.notes ?? null,
+          extras?.discountAmount ?? null,
+          extras?.relatedPaymentId ?? null,
+          extras?.paymentDate ?? null,
+        );
+      }
       await refresh();
       void syncNow();
     },
     [refresh, syncNow],
+  );
+
+  const postDraftPayment = useCallback(
+    async (id: string) => {
+      await markPaymentPosting(id);
+      await refresh();
+      void syncNow();
+    },
+    [refresh, syncNow],
+  );
+
+  const discardDraftPayment = useCallback(
+    async (id: string) => {
+      const existing = pendingPayments.find((payment) => payment.id === id);
+      if (existing?.serverPaymentId && (await checkIsOnline())) {
+        try {
+          await deletePayment(existing.serverPaymentId);
+        } catch {
+          // Best-effort - an orphaned server-side draft is harmless (it never posts, so it
+          // never touches an invoice or the customer ledger); the local row is removed regardless.
+        }
+      }
+      await discardPendingPayment(id);
+      await refresh();
+    },
+    [pendingPayments, refresh],
   );
 
   const retryPayment = useCallback(
@@ -196,8 +341,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   const pendingCount = useMemo(
     () =>
-      pendingSales.filter((sale) => sale.stage === "DRAFT_PENDING" || sale.stage === "POST_PENDING").length +
-      pendingPayments.filter((payment) => payment.stage === "PENDING").length,
+      pendingSales.filter((sale) => sale.stage !== "DRAFT_SYNCED" && sale.stage !== "SYNCED").length +
+      pendingPayments.filter((payment) => payment.stage !== "DRAFT_SYNCED" && payment.stage !== "SYNCED").length,
     [pendingSales, pendingPayments],
   );
 
@@ -207,8 +352,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     isSyncing,
     isOnline,
     pendingCount,
-    enqueueSale,
-    enqueuePayment,
+    saveDraftSale,
+    postDraftSale,
+    discardDraftSale,
+    saveDraftPayment,
+    postDraftPayment,
+    discardDraftPayment,
     syncNow,
     retrySale,
     retryPayment,

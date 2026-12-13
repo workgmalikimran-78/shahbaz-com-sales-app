@@ -2,20 +2,30 @@ import { apiClient } from "./client";
 import type { CreateSaleRequest, Page, SaleResponse, SalesSummary } from "./types";
 
 /**
- * These two calls are what the offline sync engine (src/offline/syncEngine.ts) replays once
+ * These calls are what the offline sync engine (src/offline/syncEngine.ts) replays once
  * connectivity returns - createSale is idempotent on idempotencyKey, so a retried call after a
- * dropped response is always safe to resend. postSale is a no-op from the client's point of
+ * dropped response is always safe to resend. updateSale replaces a still-DRAFT sale's lines
+ * wholesale (used while editing a saved draft). postSale is a no-op from the client's point of
  * view (it just advances a DRAFT it already created) but is similarly safe to retry since the
- * server rejects posting anything that isn't DRAFT.
+ * server rejects posting/editing anything that isn't DRAFT.
  */
 export async function createSale(request: CreateSaleRequest): Promise<SaleResponse> {
   const response = await apiClient.post<SaleResponse>("/api/v1/sales", request);
   return response.data;
 }
 
+export async function updateSale(saleId: string, request: CreateSaleRequest): Promise<SaleResponse> {
+  const response = await apiClient.put<SaleResponse>(`/api/v1/sales/${saleId}`, request);
+  return response.data;
+}
+
 export async function postSale(saleId: string): Promise<SaleResponse> {
   const response = await apiClient.post<SaleResponse>(`/api/v1/sales/${saleId}/post`);
   return response.data;
+}
+
+export async function deleteSale(saleId: string): Promise<void> {
+  await apiClient.delete(`/api/v1/sales/${saleId}`);
 }
 
 export interface SaleSearchFilters {

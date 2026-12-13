@@ -14,6 +14,8 @@ interface CartContextValue {
   updateQuantity: (productId: string, quantity: number) => void;
   removeLine: (productId: string) => void;
   clear: () => void;
+  /** Replaces the customer and lines wholesale - used to load a saved draft invoice back into the cart for editing. */
+  loadCart: (customer: Customer, lines: CartLine[]) => void;
   subtotal: number;
   taxTotal: number;
   grandTotal: number;
@@ -23,7 +25,7 @@ const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 /**
  * Builds the in-progress cart only - "Post Sale" (CartScreen) hands the finished cart to
- * SyncContext.enqueueSale, which is what actually creates the offline-queued pending_sales row
+ * SyncContext.saveDraftSale, which is what actually creates the offline-queued pending_sales row
  * and assigns it a client_transaction_id (see src/offline/).
  */
 export function CartProvider({ children }: { children: ReactNode }) {
@@ -59,6 +61,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCustomer(null);
   }, []);
 
+  const loadCart = useCallback((loadedCustomer: Customer, loadedLines: CartLine[]) => {
+    setCustomer(loadedCustomer);
+    setLines(loadedLines);
+  }, []);
+
   const { subtotal, taxTotal } = useMemo(() => {
     return lines.reduce(
       (acc, line) => {
@@ -82,6 +89,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     updateQuantity,
     removeLine,
     clear,
+    loadCart,
     subtotal,
     taxTotal,
     grandTotal: subtotal + taxTotal,

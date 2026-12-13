@@ -1,29 +1,37 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { DataGrid, type GridColDef, type GridRowParams } from "@mui/x-data-grid";
+import PrintIcon from "@mui/icons-material/Print";
+import EmailIcon from "@mui/icons-material/Email";
+import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import {
+  Alert,
   Autocomplete,
   Box,
   Card,
   Dialog,
   DialogContent,
   DialogTitle,
+  IconButton,
   List,
   ListItem,
   ListItemText,
   MenuItem,
+  Snackbar,
   Stack,
   TextField,
+  Tooltip,
   Typography,
 } from "@mui/material";
-import { listPayments } from "../api/payments";
+import { getPaymentPdfBlobUrl, listPayments, sendPaymentEmail, sendPaymentWhatsApp } from "../api/payments";
 import { listCustomers } from "../api/customers";
+import { extractErrorMessage } from "../api/client";
 import { useDebouncedValue } from "../hooks/useDebouncedValue";
 import type { Customer, Payment, PaymentMethod } from "../api/types";
 
-const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "BANK_TRANSFER", "CHEQUE", "OTHER"];
-const PAYMENT_STATUSES: Payment["status"][] = ["RECORDED", "ALLOCATED", "REVERSED"];
+const PAYMENT_METHODS: PaymentMethod[] = ["CASH", "BANK_TRANSFER", "CHEQUE", "MIXED", "OTHER"];
+const PAYMENT_STATUSES: Payment["status"][] = ["DRAFT", "RECORDED", "ALLOCATED", "REVERSED"];
 
 export function PaymentsPage() {
   const [searchParams] = useSearchParams();
@@ -33,6 +41,7 @@ export function PaymentsPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(10);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
+  const [toast, setToast] = useState<{ severity: "success" | "warning" | "error"; message: string } | null>(null);
 
   // Seeded from the URL so the Customers list's "Payments" action can land here pre-filtered -
   // a synthetic Customer carrying just id/name, enough to display and filter by until the user
@@ -66,6 +75,46 @@ export function PaymentsPage() {
         to: to ? `${to}T23:59:59Z` : undefined,
         paymentNumberPrefix: debouncedReceiptSearch || undefined,
       }),
+  });
+
+  const printMutation = useMutation({
+    mutationFn: getPaymentPdfBlobUrl,
+    onSuccess: (url) => {
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+    onError: (error) => setToast({ severity: "error", message: extractErrorMessage(error) }),
+  });
+
+  const emailMutation = useMutation({
+    mutationFn: sendPaymentEmail,
+    onSuccess: (result) => {
+      const parts: string[] = [];
+      if (result.customerEmailSent) {
+        parts.push(`sent to customer (${result.customerEmail})`);
+      } else {
+        parts.push(`customer: ${result.customerEmailError ?? "not sent"}`);
+      }
+      if (result.adminEmailSent) {
+        parts.push(`sent to admin (${result.adminEmail})`);
+      } else {
+        parts.push(`admin: ${result.adminEmailError ?? "not sent"}`);
+      }
+      const severity = result.customerEmailSent || result.adminEmailSent ? "success" : "warning";
+      setToast({ severity, message: parts.join(" · ") });
+    },
+    onError: (error) => setToast({ severity: "error", message: extractErrorMessage(error) }),
+  });
+
+  const whatsAppMutation = useMutation({
+    mutationFn: sendPaymentWhatsApp,
+    onSuccess: (result) => {
+      setToast({
+        severity: result.whatsappSent ? "success" : "warning",
+        message: result.whatsappSent ? `sent to ${result.whatsappNumber}` : result.whatsappError ?? "not sent",
+      });
+    },
+    onError: (error) => setToast({ severity: "error", message: extractErrorMessage(error) }),
   });
 
   function resetPageAnd<T>(setter: (value: T) => void) {
@@ -107,6 +156,34 @@ export function PaymentsPage() {
       valueGetter: (_, row) => new Date(row.receivedAt).toLocaleString(),
     },
     { field: "allocations", headerName: "Allocations", width: 110, valueGetter: (_, row) => row.allocations.length },
+    {
+      field: "actions",
+      headerName: "",
+      width: 140,
+      sortable: false,
+      filterable: false,
+      // stopPropagation on each click - this grid's onRowClick opens the allocations dialog,
+      // which these icon buttons should not also trigger.
+      renderCell: (params) => (
+        <Stack direction="row" onClick={(e) => e.stopPropagation()}>
+          <Tooltip title="Print receipt">
+            <IconButton size="small" onClick={() => printMutation.mutate(params.row.id)}>
+              <PrintIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Email receipt to customer">
+            <IconButton size="small" onClick={() => emailMutation.mutate(params.row.id)}>
+              <EmailIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Send receipt to customer on WhatsApp">
+            <IconButton size="small" onClick={() => whatsAppMutation.mutate(params.row.id)}>
+              <WhatsAppIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Stack>
+      ),
+    },
   ];
 
   return (
@@ -250,6 +327,13 @@ export function PaymentsPage() {
           )}
         </DialogContent>
       </Dialog>
+      <Snackbar open={toast !== null} autoHideDuration={6000} onClose={() => setToast(null)}>
+        {toast ? (
+          <Alert severity={toast.severity} onClose={() => setToast(null)} sx={{ width: "100%" }}>
+            {toast.message}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
     </Box>
   );
 }

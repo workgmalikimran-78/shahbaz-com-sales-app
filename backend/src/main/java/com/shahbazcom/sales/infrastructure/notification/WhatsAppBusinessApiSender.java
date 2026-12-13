@@ -36,7 +36,8 @@ public class WhatsAppBusinessApiSender implements WhatsAppSender {
     private final RestClient restClient;
     private final String phoneNumberId;
     private final String accessToken;
-    private final String templateName;
+    private final String invoiceTemplateName;
+    private final String paymentTemplateName;
     private final String templateLanguage;
 
     public WhatsAppBusinessApiSender(
@@ -44,25 +45,45 @@ public class WhatsAppBusinessApiSender implements WhatsAppSender {
             @Value("${app.notifications.whatsapp.api-base-url:https://graph.facebook.com/v20.0}") String apiBaseUrl,
             @Value("${app.notifications.whatsapp.phone-number-id:}") String phoneNumberId,
             @Value("${app.notifications.whatsapp.access-token:}") String accessToken,
-            @Value("${app.notifications.whatsapp.invoice-template-name:invoice_notification}") String templateName,
+            @Value("${app.notifications.whatsapp.invoice-template-name:invoice_notification}") String invoiceTemplateName,
+            @Value("${app.notifications.whatsapp.payment-template-name:payment_notification}") String paymentTemplateName,
             @Value("${app.notifications.whatsapp.invoice-template-language:en_US}") String templateLanguage) {
         this.restClient = restClientBuilder.baseUrl(apiBaseUrl).build();
         this.phoneNumberId = phoneNumberId;
         this.accessToken = accessToken;
-        this.templateName = templateName;
+        this.invoiceTemplateName = invoiceTemplateName;
+        this.paymentTemplateName = paymentTemplateName;
         this.templateLanguage = templateLanguage;
     }
 
     @Override
     public DeliveryResult sendInvoiceNotification(
             String toNumber, String customerName, String invoiceNumber, String totalAmount, FileAttachment attachment) {
+        return sendDocumentTemplateMessage(
+                toNumber, invoiceTemplateName, attachment, List.of(customerName, invoiceNumber, totalAmount));
+    }
+
+    @Override
+    public DeliveryResult sendPaymentNotification(
+            String toNumber, String customerName, String paymentNumber, String totalAmount, FileAttachment attachment) {
+        return sendDocumentTemplateMessage(
+                toNumber, paymentTemplateName, attachment, List.of(customerName, paymentNumber, totalAmount));
+    }
+
+    /**
+     * Shared by both notification types: upload the PDF as the template's document header, then
+     * send the template message with the given fixed body text parameters (both of today's
+     * templates use the same 3-parameter shape - customer name, document number, amount).
+     */
+    private DeliveryResult sendDocumentTemplateMessage(
+            String toNumber, String templateName, FileAttachment attachment, List<String> bodyTextParams) {
         if (phoneNumberId.isBlank() || accessToken.isBlank()) {
             return DeliveryResult.failure(
                     "WhatsApp Business API is not configured (phone-number-id/access-token unset) - message was not sent.");
         }
         if (attachment == null) {
             return DeliveryResult.failure(
-                    "Invoice PDF was not available, and the approved WhatsApp template requires a document header"
+                    "The document PDF was not available, and the approved WhatsApp template requires a document header"
                             + " - message was not sent.");
         }
         try {
@@ -78,10 +99,9 @@ public class WhatsAppBusinessApiSender implements WhatsAppSender {
                                             List.of(WhatsAppTemplateParameter.document(mediaId, attachment.filename()))),
                                     new WhatsAppTemplateComponent(
                                             "body",
-                                            List.of(
-                                                    WhatsAppTemplateParameter.text(customerName),
-                                                    WhatsAppTemplateParameter.text(invoiceNumber),
-                                                    WhatsAppTemplateParameter.text(totalAmount))))));
+                                            bodyTextParams.stream()
+                                                    .map(WhatsAppTemplateParameter::text)
+                                                    .toList()))));
 
             WhatsAppMessageResponse response = restClient
                     .post()

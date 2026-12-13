@@ -25,6 +25,7 @@ public final class SaleDtoMapper {
                 sale.getVehicleNo(),
                 sale.getReferenceNo(),
                 sale.getCartageAmount(),
+                sale.getComments(),
                 sale.getItems().stream().map(SaleDtoMapper::toItemResponse).toList(),
                 sale.getPostedAt());
     }

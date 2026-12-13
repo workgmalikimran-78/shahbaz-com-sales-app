@@ -108,6 +108,7 @@ class SalesApplicationServiceTest {
                 null,
                 null,
                 null,
+                null,
                 null));
 
         // 2 units @ 10.00 = 20.00 subtotal, 5% tax = 1.00, grand total 21.00 - entirely
@@ -138,7 +139,8 @@ class SalesApplicationServiceTest {
                 null,
                 "JZ-8850",
                 "REF-001",
-                new BigDecimal("5.00")));
+                new BigDecimal("5.00"),
+                null));
 
         // 2 units @ 10.00 = 20.00 subtotal, no tax/discount, + 5.00 cartage = 25.00 grand total.
         assertThat(sale.getSubtotal()).isEqualByComparingTo("20.00");
@@ -170,6 +172,7 @@ class SalesApplicationServiceTest {
                 originalCreatedAt,
                 null,
                 null,
+                null,
                 null));
 
         // These two fields only matter for Phase 6 (offline sync) - this is the regression
@@ -185,10 +188,82 @@ class SalesApplicationServiceTest {
         when(saleRepository.findByIdempotencyKey(idempotencyKey)).thenReturn(Optional.of(existing));
 
         Sale result = service.createDraft(
-                new CreateSaleCommand(customerId, salesmanId, List.of(), idempotencyKey, null, null, null, null, null));
+                new CreateSaleCommand(
+                        customerId, salesmanId, List.of(), idempotencyKey, null, null, null, null, null, null));
 
         assertThat(result).isSameAs(existing);
         verify(customerRepository, never()).findById(any());
+    }
+
+    @Test
+    void updateDraftReplacesLineItemsAndRecomputesTotals() {
+        UUID saleId = UUID.randomUUID();
+        Sale sale = draftSaleWithOneItem(); // 2 units @ 10.00 = 20.00
+        Customer customer = sale.getCustomer();
+        setId(customer, customerId);
+        UUID otherProductId = UUID.randomUUID();
+        Product otherProduct = productWithPricing("50.00", "10.00");
+
+        when(saleRepository.findById(saleId)).thenReturn(Optional.of(sale));
+        when(customerRepository.findById(customerId)).thenReturn(Optional.of(customer));
+        when(productRepository.findById(otherProductId)).thenReturn(Optional.of(otherProduct));
+        when(saleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Sale updated = service.updateDraft(
+                saleId,
+                new CreateSaleCommand(
+                        customerId,
+                        salesmanId,
+                        List.of(new CreateSaleItemCommand(otherProductId, new BigDecimal("3"), null)),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null));
+
+        // Old line item is gone, replaced entirely: 3 units @ 50.00 = 150.00, 10% tax = 15.00.
+        assertThat(updated.getItems()).hasSize(1);
+        assertThat(updated.getSubtotal()).isEqualByComparingTo("150.00");
+        assertThat(updated.getTaxTotal()).isEqualByComparingTo("15.00");
+        assertThat(updated.getGrandTotal()).isEqualByComparingTo("165.00");
+        assertThat(updated.getStatus()).isEqualTo(SaleStatus.DRAFT);
+    }
+
+    @Test
+    void updateDraftOnAPostedSaleIsRejected() {
+        UUID saleId = UUID.randomUUID();
+        Sale sale = new Sale();
+        sale.setStatus(SaleStatus.POSTED);
+        when(saleRepository.findById(saleId)).thenReturn(Optional.of(sale));
+
+        var command = new CreateSaleCommand(
+                customerId, salesmanId, List.of(), null, null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> service.updateDraft(saleId, command)).isInstanceOf(InvalidSaleStateException.class);
+    }
+
+    @Test
+    void deleteDraftOnAPostedSaleIsRejected() {
+        UUID saleId = UUID.randomUUID();
+        Sale sale = new Sale();
+        sale.setStatus(SaleStatus.POSTED);
+        when(saleRepository.findById(saleId)).thenReturn(Optional.of(sale));
+
+        assertThatThrownBy(() -> service.deleteDraft(saleId)).isInstanceOf(InvalidSaleStateException.class);
+    }
+
+    @Test
+    void deleteDraftRemovesTheDraft() {
+        UUID saleId = UUID.randomUUID();
+        Sale sale = new Sale();
+        sale.setStatus(SaleStatus.DRAFT);
+        when(saleRepository.findById(saleId)).thenReturn(Optional.of(sale));
+
+        service.deleteDraft(saleId);
+
+        verify(saleRepository).deleteById(saleId);
     }
 
     @Test

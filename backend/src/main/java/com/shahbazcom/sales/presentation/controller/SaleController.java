@@ -19,9 +19,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -48,9 +50,33 @@ public class SaleController {
     @ResponseStatus(HttpStatus.CREATED)
     public SaleResponse create(
             @Valid @RequestBody CreateSaleRequest request, @AuthenticationPrincipal UserPrincipal principal) {
-        Sale sale = salesApplicationService.createDraft(new CreateSaleCommand(
+        Sale sale = salesApplicationService.createDraft(toCommand(request, principal.getUser().getId()));
+        return SaleDtoMapper.toResponse(sale);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('SALES:UPDATE')")
+    public SaleResponse update(
+            @PathVariable UUID id,
+            @Valid @RequestBody CreateSaleRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        Sale sale = salesApplicationService.updateDraft(id, toCommand(request, principal.getUser().getId()));
+        return SaleDtoMapper.toResponse(sale);
+    }
+
+    // Discarding a draft is editing it down to nothing, so it's gated the same as editing one
+    // (SALES:UPDATE) - a posted Sale can never be deleted via this endpoint.
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('SALES:UPDATE')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable UUID id) {
+        salesApplicationService.deleteDraft(id);
+    }
+
+    private CreateSaleCommand toCommand(CreateSaleRequest request, UUID principalUserId) {
+        return new CreateSaleCommand(
                 request.customerId(),
-                principal.getUser().getId(),
+                principalUserId,
                 request.items().stream()
                         .map(item -> new CreateSaleItemCommand(item.productId(), item.quantity(), item.discountAmount()))
                         .toList(),
@@ -59,8 +85,8 @@ public class SaleController {
                 request.originalCreatedAt(),
                 request.vehicleNo(),
                 request.referenceNo(),
-                request.cartageAmount()));
-        return SaleDtoMapper.toResponse(sale);
+                request.cartageAmount(),
+                request.comments());
     }
 
     @GetMapping("/{id}")
